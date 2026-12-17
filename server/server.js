@@ -174,6 +174,11 @@ http.createServer(async (req, res) => {
       const { code } = await body(req);
       return send(res, 200, { ok: await proActive(String(code || "").trim()) });
     }
+    if (req.method === "GET" && url.pathname === "/session/selftest") {
+      let st = 0;
+      try { const r = await fetch(BASE + "/v1/convai/conversation/token?agent_id=" + AGENT, { headers: { "xi-api-key": KEY } }); st = r.status; } catch { st = -1; }
+      return send(res, 200, { tokenOk: st === 200, status: st });
+    }
     if (req.method === "GET" && url.pathname === "/usage") {
       const dev = url.searchParams.get("device") || "", code = url.searchParams.get("code") || "";
       if (code && await proActive(code.trim())) return send(res, 200, { pro: true });
