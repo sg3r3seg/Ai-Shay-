@@ -61,6 +61,16 @@
   .msg.img a{display:inline-block;margin:.45rem .25rem 0;color:var(--accent2);font-size:.85rem}
   .msg.img video{display:block;max-width:100%;max-height:460px;border-radius:12px;background:#000}
   .msg.pending{color:var(--muted,#9aa3b8);font-size:.9rem}
+  .bar .plus{background:var(--panel);border:1px solid var(--line);color:var(--text);font-size:1.5rem;line-height:1}
+  .attmenu{position:absolute;inset-inline-start:1rem;bottom:calc(4.6rem + env(safe-area-inset-bottom));background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:.35rem;display:none;z-index:5;min-width:190px;box-shadow:0 8px 24px #0006}
+  .attmenu.on{display:block}
+  .attmenu button{display:block;width:100%;text-align:start;background:none;border:0;color:var(--text);padding:.7rem .8rem;border-radius:10px;font:inherit;border-radius:10px;width:100%;height:auto}
+  .attmenu button:hover{background:#ffffff12}
+  .chip{display:none;align-items:center;gap:.6rem;max-width:780px;width:100%;margin-inline:auto;padding:.25rem 1rem 0}
+  .chip.on{display:flex}
+  .chip .box{display:flex;align-items:center;gap:.5rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.35rem .5rem;font-size:.85rem;max-width:100%}
+  .chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}
+  .chip .x{background:none;border:0;color:var(--text);font-size:1.1rem;width:auto;height:auto;border-radius:0}
   .status{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.3rem}
   .bar{display:flex;gap:.5rem;align-items:center;padding:.5rem 1rem calc(.75rem + env(safe-area-inset-bottom));max-width:780px;width:100%;margin-inline:auto}
   .bar input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:.8rem 1.1rem;font:inherit;min-width:0}
@@ -129,7 +139,17 @@
   </div>
   <div id="chat" aria-live="polite"></div>
   <div class="status" id="status"></div>
+  <div class="chip" id="chip"><div class="box"><img id="chipImg" alt="" hidden><span id="chipName"></span><button type="button" class="x" id="chipX" aria-label="הסרת קובץ">✕</button></div></div>
+  <div class="attmenu" id="attMenu">
+    <button type="button" id="attCam">📷 צילום</button>
+    <button type="button" id="attPhoto">🖼️ תמונה מהגלריה</button>
+    <button type="button" id="attFile">📎 קובץ (PDF, טקסט)</button>
+  </div>
+  <input id="fCam" type="file" accept="image/*" capture="environment" hidden>
+  <input id="fPhoto" type="file" accept="image/*" hidden>
+  <input id="fFile" type="file" accept="application/pdf,text/plain,text/markdown,text/csv,.txt,.md,.csv,.pdf" hidden>
   <form class="bar" id="form">
+    <button type="button" class="plus" id="plus" aria-label="צירוף קובץ">+</button>
     <button type="button" id="mic" aria-label="התחלת שיחה קולית">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
     </button>
@@ -291,7 +311,7 @@ function bubble(role, message, image, video) {
     m.append(tag, v, a);
   } else if (image) {
     m.classList.add("img");
-    const tag = document.createElement("div"); tag.className = "tag"; tag.textContent = "EchoPhoto";
+    const tag = document.createElement("div"); tag.className = "tag"; tag.textContent = role === "user" ? "תמונה מצורפת" : "EchoPhoto";
     const im = document.createElement("img"); im.src = image; im.alt = message || "תמונה שנוצרה"; im.loading = "lazy";
     const a = document.createElement("a"); a.href = image; a.target = "_blank"; a.rel = "noopener"; a.textContent = "פתיחה ושמירה";
     m.append(tag, im, a);
@@ -501,6 +521,73 @@ mic.addEventListener("click", async () => {
   busy = false;
 });
 
+
+/* attachments: photo, camera, file */
+let pending = null;
+const fileToBlobImage = (f) => new Promise((ok, no) => {
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => {
+    const mk = (max, q) => {
+      const r = Math.min(1, max / Math.max(im.width, im.height));
+      const c = document.createElement("canvas"); c.width = Math.round(im.width * r); c.height = Math.round(im.height * r);
+      c.getContext("2d").drawImage(im, 0, 0, c.width, c.height);
+      return new Promise((res) => c.toBlob((b) => res({ blob: b, url: c.toDataURL("image/jpeg", q) }), "image/jpeg", q));
+    };
+    Promise.all([mk(1600, 0.85), mk(420, 0.7)]).then(([big, thumb]) => { URL.revokeObjectURL(url); ok({ big, thumb }); });
+  };
+  im.onerror = () => no(new Error("img"));
+  im.src = url;
+});
+function updateSend() { send.disabled = !(text.value.trim() || pending); }
+async function pick(f) {
+  if (!f) return;
+  if (f.size > 20 * 1024 * 1024) { setStatus("הקובץ גדול מדי (עד 20MB)."); return; }
+  try {
+    if (f.type.startsWith("image/")) {
+      const { big, thumb } = await fileToBlobImage(f);
+      pending = { blob: big.blob, name: "photo.jpg", type: "image/jpeg", thumb: thumb.url, image: true };
+      $("chipImg").src = thumb.url; $("chipImg").hidden = false; $("chipName").textContent = "";
+    } else {
+      pending = { blob: f, name: f.name, type: f.type || "application/octet-stream", image: false };
+      $("chipImg").hidden = true; $("chipName").textContent = "📎 " + f.name;
+    }
+    $("chip").classList.add("on"); setStatus(""); updateSend(); text.focus();
+  } catch { setStatus("לא הצלחתי לקרוא את הקובץ."); }
+}
+const clearPending = () => { pending = null; $("chip").classList.remove("on"); updateSend(); };
+$("chipX").onclick = clearPending;
+$("plus").onclick = (e) => { e.stopPropagation(); $("attMenu").classList.toggle("on"); };
+document.addEventListener("click", () => $("attMenu").classList.remove("on"));
+$("attCam").onclick = () => $("fCam").click();
+$("attPhoto").onclick = () => $("fPhoto").click();
+$("attFile").onclick = () => $("fFile").click();
+for (const id of ["fCam", "fPhoto", "fFile"]) $(id).onchange = (e) => { pick(e.target.files[0]); e.target.value = ""; };
+async function submitAttachment(v) {
+  const a = pending; if (!a || busy) return;
+  busy = true; setStatus("מעלה...");
+  try {
+    if (!(await ensure(false))) { busy = false; return; }
+    const fd = new FormData(); fd.append("file", a.blob, a.name);
+    const r = await fetch("https://api.elevenlabs.io/v1/convai/conversations/" + convo.getId() + "/files", { method: "POST", body: fd });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.file_id) throw new Error("upload " + r.status);
+    const msg = v || (a.image ? "מה יש בתמונה?" : "תסכם לי את הקובץ.");
+    let c = current();
+    if (!c) { c = { id: String(Date.now()), title: msg.slice(0, 40), ts: Date.now(), messages: [] }; chats.push(c); currentId = c.id; }
+    if (!c.messages.length) chatEl.innerHTML = "";
+    if (a.image) { c.messages.push({ role: "user", text: msg, image: a.thumb }); bubble("user", msg, a.thumb); }
+    else { c.messages.push({ role: "user", text: "📎 " + a.name + (v ? "\n" + v : "") }); bubble("user", "📎 " + a.name + (v ? "\n" + v : "")); }
+    c.ts = Date.now(); saveChats(); renderList();
+    lastTyped = msg;
+    try { convo.sendMultimodalMessage({ text: msg, fileIds: [j.file_id], fileId: j.file_id }); }
+    catch { convo.sendMultimodalMessage({ text: msg, fileId: j.file_id }); }
+    clearPending(); setStatus("");
+  } catch (e) {
+    console.error(e); setStatus("לא הצלחתי לשלוח את הקובץ. נסו שוב.");
+  }
+  busy = false;
+}
+
 async function submitText(v, shown) {
   v = v.trim(); if (!v || busy) return;
   busy = true;
@@ -510,8 +597,8 @@ async function submitText(v, shown) {
   convo.sendUserMessage(v);
   busy = false;
 }
-text.addEventListener("input", () => (send.disabled = !text.value.trim()));
-form.addEventListener("submit", (e) => { e.preventDefault(); const v = text.value; text.value = ""; send.disabled = true; submitText(v); });
+text.addEventListener("input", updateSend);
+form.addEventListener("submit", (e) => { e.preventDefault(); const v = text.value; text.value = ""; if (pending) { submitAttachment(v.trim()); } else { send.disabled = true; submitText(v); } updateSend(); });
 
 /* skills: instruction packs the agent follows (stored in this browser) */
 let skills = lsGet("aishay.skills", []);
