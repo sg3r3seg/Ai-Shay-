@@ -29,6 +29,7 @@ const SECRET = process.env.ACCESS_SECRET || KEY;
 const PRO_SESSIONS_DAY = Number(process.env.PRO_SESSIONS_PER_DAY || 100);
 const ASPECT = { vertical: "9:16", horizontal: "16:9", square: "1:1" };
 
+let voiceDownUntil = 0; const voiceFails = new Map();
 const usage = new Map();             // "d:device" | "i:ip" -> { day, secs }
 const permits = new Map();           // sid -> { keys, reserved, at, done }
 const proCache = new Map();          // code -> { ok, at }
@@ -173,6 +174,17 @@ http.createServer(async (req, res) => {
     if (req.method === "POST" && url.pathname === "/pro/check") {
       const { code } = await body(req);
       return send(res, 200, { ok: await proActive(String(code || "").trim()) });
+    }
+    if (req.method === "GET" && url.pathname === "/status") {
+      const off = process.env.VOICE_OFF === "1" || Date.now() < voiceDownUntil;
+      return send(res, 200, { voice: !off, msg: off ? "שירות הקול בתקלה כרגע. אפשר להמשיך בצ'אט הכתוב." : "" });
+    }
+    if (req.method === "POST" && url.pathname === "/voice-fail") {
+      const ip = ipOf(req), now = Date.now();
+      voiceFails.set(ip, now);
+      for (const [k, t] of voiceFails) if (now - t > 600000) voiceFails.delete(k);
+      if (voiceFails.size >= 2) { voiceDownUntil = now + 600000; voiceFails.clear(); }
+      return send(res, 200, { ok: true });
     }
     if (req.method === "GET" && url.pathname === "/session/selftest") {
       let st = 0;

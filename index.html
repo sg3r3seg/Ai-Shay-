@@ -120,6 +120,8 @@
   .bar button{border:0;border-radius:50%;width:48px;height:48px;display:grid;place-items:center;flex:none}
   #mic{background:var(--accent);color:#fff}
   #mic.on{background:#e5484d}
+  #mic:disabled{background:#3a4258;color:#8a93ab;opacity:.7;cursor:not-allowed}
+  #voiceNote{display:none;text-align:center;font-size:.8rem;color:#f0b25e;padding:.3rem 1rem}
   #send{background:var(--panel);border:1px solid var(--line)}
   #send:disabled{opacity:.4;cursor:default}
   svg{width:20px;height:20px;fill:currentColor;flex:none}
@@ -234,6 +236,7 @@
   <input id="fCam" type="file" accept="image/*" capture="environment" hidden>
   <input id="fPhoto" type="file" accept="image/*" hidden>
   <input id="fFile" type="file" accept="application/pdf,text/plain,text/markdown,text/csv,.txt,.md,.csv,.pdf" hidden>
+  <div id="voiceNote" role="status"></div>
   <form class="bar" id="form">
     <button type="button" class="plus" id="plus" aria-label="צירוף קובץ">+</button>
     <button type="button" id="mic" aria-label="התחלת שיחה קולית">
@@ -376,6 +379,18 @@ import { Conversation } from "https://esm.sh/@elevenlabs/client";
 const AGENT_ID = "agent_8401ma1df0dzfj8t5np3jjppcd0p";
 const $ = (id) => document.getElementById(id);
 const chatEl = $("chat"), listEl = $("list"), statusEl = $("status");
+/* voice availability: the button is blocked while the voice service is down */
+let voiceUp = true;
+function setVoiceAvail(ok, msg) {
+  voiceUp = ok;
+  const n = document.getElementById("voiceNote"), m = document.getElementById("mic");
+  if (m) { m.disabled = !ok; m.title = ok ? "" : msg; }
+  if (n) { n.textContent = ok ? "" : msg; n.style.display = ok ? "none" : "block"; }
+}
+async function checkVoice() {
+  try { const j = await (await fetch(VIDEO_API + "/status")).json(); setVoiceAvail(!!j.voice, j.msg || "שירות הקול בתקלה כרגע."); } catch {}
+}
+function reportVoiceFail() { try { fetch(VIDEO_API + "/voice-fail", { method: "POST" }); } catch {} setVoiceAvail(false, "שירות הקול בתקלה כרגע. אפשר להמשיך בצ'אט הכתוב."); setTimeout(checkVoice, 300000); }
 const mic = $("mic"), text = $("text"), send = $("send"), form = $("form");
 
 /* storage: this browser only */
@@ -507,6 +522,7 @@ function addImage(url, prompt) {
   saveChats(); renderList(); bubble("ai", prompt, url);
 }
 const VIDEO_API = "https://echovideo.onrender.com";
+checkVoice(); setInterval(checkVoice, 120000);
 try { fetch(VIDEO_API + "/healthz").catch(() => {}); } catch {}
 function addVideo(id, prompt) {
   let c = current();
@@ -605,7 +621,7 @@ function closeVo() { if (typeof bvStop === "function") bvStop(); hideVo(); voSta
 function voFail(msg) {
   if (!voOpen) return;
   voState(""); $("voSub").textContent = msg || "לא הצלחתי להתחבר לשיחה קולית.";
-  $("voCap").textContent = "ייתכן שנגמרו הקרדיטים של שירות הקול (ElevenLabs). הצ'אט בכתב אמור להמשיך לעבוד.";
+  $("voCap").textContent = "שירות הקול בתקלה כרגע. הצ'אט בכתב ממשיך לעבוד.";
   setTimeout(() => { if (!voConnected) closeVo(); }, 6000);
 }
 /* fallback when ElevenLabs voice is unavailable: browser speech-to-text + text chat + browser speech out */
@@ -825,7 +841,7 @@ mic.addEventListener("click", async () => {
   catch { setStatus("צריך לאשר גישה למיקרופון בדפדפן כדי לדבר בקול."); busy = false; return; }
   if (settings.talk !== "inline") openVo();
   const ok = await ensure(true);
-  if (!ok && !permitDenied && !bvStart()) voFail();
+  if (!ok && !permitDenied) { voFail(); reportVoiceFail(); }
   else if (!ok && permitDenied) closeVo();
   busy = false;
 });
