@@ -55,6 +55,10 @@
   .msg{max-width:85%;padding:.65rem .95rem;border-radius:18px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
   .user .msg{background:var(--accent);color:#fff;border-end-start-radius:4px}
   .ai .msg{background:var(--panel);border:1px solid var(--line);border-end-end-radius:4px}
+  .msg.img{padding:.5rem;white-space:normal}
+  .msg.img .tag{font-size:.75rem;color:var(--accent2);margin:0 .25rem .35rem}
+  .msg.img img{display:block;max-width:100%;max-height:420px;border-radius:12px;background:var(--bg)}
+  .msg.img a{display:inline-block;margin:.45rem .25rem 0;color:var(--accent2);font-size:.85rem}
   .status{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.3rem}
   .bar{display:flex;gap:.5rem;align-items:center;padding:.5rem 1rem calc(.75rem + env(safe-area-inset-bottom));max-width:780px;width:100%;margin-inline:auto}
   .bar input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:.8rem 1.1rem;font:inherit;min-width:0}
@@ -260,17 +264,24 @@ function renderHero() {
     <p>לחצו על המיקרופון כדי לדבר איתי בקול, או כתבו הודעה. אפשר בעברית ובאנגלית.</p>
     <div class="sugs"></div></div>`;
   const box = chatEl.querySelector(".sugs");
-  ["מה מזג האוויר בתל אביב?", "תן לי רעיון לסרטון", "עזור לי לכתוב תסריט", "הסבר לי משהו בקצרה"].forEach((s) => {
+  ["מה מזג האוויר בתל אביב?", "צור לי תמונה של חתול אסטרונאוט", "תן לי רעיון לסרטון", "עזור לי לכתוב תסריט", "הסבר לי משהו בקצרה"].forEach((s) => {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = s; b.onclick = () => submitText(s);
     box.appendChild(b);
   });
 }
-function bubble(role, message) {
+function bubble(role, message, image) {
   const r = document.createElement("div");
   r.className = "row " + role;
   const m = document.createElement("div");
-  m.className = "msg"; m.textContent = message;
+  m.className = "msg";
+  if (image) {
+    m.classList.add("img");
+    const tag = document.createElement("div"); tag.className = "tag"; tag.textContent = "EchoPhoto";
+    const im = document.createElement("img"); im.src = image; im.alt = message || "תמונה שנוצרה"; im.loading = "lazy";
+    const a = document.createElement("a"); a.href = image; a.target = "_blank"; a.rel = "noopener"; a.textContent = "פתיחה ושמירה";
+    m.append(tag, im, a);
+  } else m.textContent = message;
   r.appendChild(m); chatEl.appendChild(r);
   chatEl.scrollTop = chatEl.scrollHeight;
 }
@@ -278,7 +289,7 @@ function renderChat() {
   const c = current();
   if (!c || !c.messages.length) return renderHero();
   chatEl.innerHTML = "";
-  c.messages.forEach((m) => bubble(m.role, m.text));
+  c.messages.forEach((m) => bubble(m.role, m.text, m.image));
 }
 function renderList() {
   listEl.innerHTML = "";
@@ -306,6 +317,41 @@ function addMessage(role, message) {
   if (role === "user" && c.title === "שיחה חדשה") c.title = message.slice(0, 32);
   c.ts = Date.now();
   saveChats(); renderList(); bubble(role, message);
+}
+
+function addImage(url, prompt) {
+  let c = current();
+  if (!c) {
+    c = { id: String(Date.now()), title: "תמונה חדשה", ts: Date.now(), messages: [] };
+    chats.push(c); currentId = c.id;
+  }
+  if (!c.messages.length) chatEl.innerHTML = "";
+  c.messages.push({ role: "ai", text: prompt, image: url });
+  c.ts = Date.now();
+  saveChats(); renderList(); bubble("ai", prompt, url);
+}
+/* EchoPhoto: free keyless image service */
+async function echoPhoto({ prompt, orientation } = {}) {
+  const p = String(prompt || "").trim();
+  if (!p) return "חסר תיאור לתמונה.";
+  const dims = { square: [1024, 1024], vertical: [768, 1344], horizontal: [1344, 768] }[orientation] || [1024, 1024];
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(p)}?width=${dims[0]}&height=${dims[1]}&nologo=true&seed=${Math.floor(Math.random() * 1e6)}`;
+  setStatus("EchoPhoto יוצר תמונה...");
+  try {
+    await new Promise((ok, no) => {
+      const im = new Image();
+      const t = setTimeout(() => no(new Error("timeout")), 80000);
+      im.onload = () => { clearTimeout(t); ok(); };
+      im.onerror = () => { clearTimeout(t); no(new Error("load")); };
+      im.src = url;
+    });
+    addImage(url, p);
+    setStatus(mode === "voice" ? "מקשיב..." : "");
+    return "התמונה נוצרה והוצגה למשתמש בצ'אט.";
+  } catch (e) {
+    setStatus("");
+    return "יצירת התמונה נכשלה כרגע. אפשר לנסות שוב בעוד רגע.";
+  }
 }
 
 /* chats */
@@ -356,7 +402,7 @@ async function ensure(wantVoice) {
       agentId: AGENT_ID,
       connectionType: wantVoice ? "webrtc" : "websocket",
       ...(wantVoice ? {} : { textOnly: true }),
-      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool },
+      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto },
       ...callbacks(wantVoice),
     });
     mode = wantVoice ? "voice" : "text";
