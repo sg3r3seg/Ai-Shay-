@@ -74,6 +74,13 @@
   .msg{max-width:85%;padding:.65rem .95rem;border-radius:18px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
   .user .msg{background:var(--accent);color:#fff;border-end-start-radius:4px}
   .ai .msg{background:var(--panel);border:1px solid var(--line);border-end-end-radius:4px}
+  .user .msg{background:linear-gradient(135deg,var(--accent),var(--deep))}
+  .ai .msg{background:linear-gradient(180deg,color-mix(in srgb,var(--panel) 92%,#fff),var(--panel));line-height:1.7;position:relative}
+  .row.ai{align-items:flex-start;gap:.55rem}
+  .row.ai::before{content:"";flex:none;width:28px;height:28px;margin-top:.2rem;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,var(--deep));box-shadow:0 0 12px color-mix(in srgb,var(--glow) 45%,transparent)}
+  .item{transition:background .15s}
+  .item.active{background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--accent) 18%,var(--panel)));box-shadow:inset -3px 0 0 var(--accent)}
+  .item button.open{font-size:.92rem}
   .msg.img{padding:.5rem;white-space:normal}
   .msg.img .tag{font-size:.75rem;color:var(--accent2);margin:0 .25rem .35rem}
   .msg.img img{display:block;max-width:100%;max-height:420px;border-radius:12px;background:var(--bg)}
