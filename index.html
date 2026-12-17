@@ -13,21 +13,33 @@
   :root{--bg:#0b0f1a;--panel:#121829;--line:#222b44;--text:#eef2ff;--muted:#8d97b5;--accent:#2792dc;--accent2:#9ce6e6}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
-  body{font-family:Rubik,system-ui,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#16254a 0%,var(--bg) 60%);color:var(--text);display:flex;flex-direction:column;min-height:100dvh}
-  header{display:flex;align-items:center;gap:.75rem;padding:1rem 1.25rem;border-bottom:1px solid var(--line)}
-  .logo{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent));box-shadow:0 0 24px #2792dc66}
-  header b{font-size:1.1rem;letter-spacing:.5px}
+  body{font-family:Rubik,system-ui,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#16254a 0%,var(--bg) 60%);color:var(--text);display:flex;flex-direction:column;height:100dvh}
+  header{display:flex;align-items:center;gap:.75rem;padding:.9rem 1.25rem;border-bottom:1px solid var(--line)}
+  .logo{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent));box-shadow:0 0 24px #2792dc66}
+  header b{font-size:1.1rem}
   header span{color:var(--muted);font-size:.85rem;margin-inline-start:auto}
-  main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem 1.25rem;gap:1.25rem}
-  .orb{width:140px;height:140px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,#14527f);box-shadow:0 0 80px #2792dc88;animation:pulse 4s ease-in-out infinite}
-  @keyframes pulse{50%{transform:scale(1.06);box-shadow:0 0 110px #2792dcaa}}
-  @media (prefers-reduced-motion:reduce){.orb{animation:none}}
-  h1{margin:0;font-size:clamp(1.8rem,6vw,3rem);font-weight:700}
-  p{margin:0;color:var(--muted);max-width:34rem;line-height:1.6}
-  .chips{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;max-width:34rem}
-  .chips span{border:1px solid var(--line);background:var(--panel);padding:.45rem .9rem;border-radius:999px;font-size:.9rem}
-  .hint{font-size:.85rem}
-  footer{padding:1rem;text-align:center;color:var(--muted);font-size:.8rem}
+  #chat{flex:1;overflow-y:auto;padding:1rem 1.25rem;display:flex;flex-direction:column;gap:.75rem;max-width:760px;width:100%;margin-inline:auto}
+  .hero{margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1rem}
+  .orb{width:120px;height:120px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,#14527f);box-shadow:0 0 70px #2792dc88;transition:transform .2s,box-shadow .2s}
+  .orb.live{animation:pulse 1.6s ease-in-out infinite}
+  .orb.speaking{animation:pulse .7s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.1);box-shadow:0 0 110px #2792dccc}}
+  @media (prefers-reduced-motion:reduce){.orb.live,.orb.speaking{animation:none}}
+  h1{margin:0;font-size:clamp(1.6rem,6vw,2.4rem)}
+  .hero p{margin:0;color:var(--muted);line-height:1.6;max-width:30rem}
+  .msg{max-width:85%;padding:.65rem .95rem;border-radius:16px;line-height:1.55;white-space:pre-wrap;word-break:break-word}
+  .msg.user{align-self:flex-start;background:var(--accent);color:#fff;border-end-start-radius:4px}
+  .msg.ai{align-self:flex-end;background:var(--panel);border:1px solid var(--line);border-end-end-radius:4px}
+  .status{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.2rem;padding:.25rem}
+  .bar{display:flex;gap:.5rem;align-items:center;padding:.75rem 1rem calc(.75rem + env(safe-area-inset-bottom));border-top:1px solid var(--line);max-width:760px;width:100%;margin-inline:auto}
+  .bar input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:.75rem 1.1rem;font:inherit;min-width:0}
+  .bar input:focus-visible,.bar button:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+  .bar button{border:0;border-radius:50%;width:48px;height:48px;font:inherit;cursor:pointer;display:grid;place-items:center;flex:none}
+  #mic{background:var(--accent);color:#fff}
+  #mic.on{background:#e5484d}
+  #send{background:var(--panel);color:var(--text);border:1px solid var(--line)}
+  #send:disabled{opacity:.4;cursor:default}
+  svg{width:22px;height:22px;fill:currentColor}
 </style>
 </head>
 <body>
@@ -36,20 +48,127 @@
   <b>AI SHAY</b>
   <span>העוזר האישי בקול של שי</span>
 </header>
-<main>
-  <div class="orb" aria-hidden="true"></div>
-  <h1>היי, אני AI שי</h1>
-  <p>שואלים, מבקשים רעיונות, מתכננים פרויקטים או סתם מדברים. אפשר בקול או בהודעה, בעברית ובאנגלית.</p>
-  <div class="chips" aria-label="דוגמאות">
-    <span>תן לי רעיון לסרטון</span>
-    <span>עזור לי לכתוב תסריט</span>
-    <span>הסבר לי משהו בקצרה</span>
-  </div>
-  <p class="hint">לחצו על הבועה בפינה כדי להתחיל שיחה, ואשרו גישה למיקרופון כשהדפדפן ישאל.</p>
-</main>
-<footer>AI SHAY הוא AI בקול של שי, לא שי עצמו.</footer>
 
-<elevenlabs-convai agent-id="agent_8401ma1df0dzfj8t5np3jjppcd0p"></elevenlabs-convai>
-<script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
+<div id="chat" aria-live="polite">
+  <div class="hero" id="hero">
+    <div class="orb" id="orb" aria-hidden="true"></div>
+    <h1>היי, אני AI שי</h1>
+    <p>לחצו על המיקרופון כדי לדבר איתי בקול, או כתבו הודעה. אפשר בעברית ובאנגלית.</p>
+  </div>
+</div>
+<div class="status" id="status"></div>
+
+<form class="bar" id="form">
+  <button type="button" id="mic" aria-label="התחלת שיחה קולית">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg>
+  </button>
+  <input id="text" type="text" placeholder="כתבו הודעה..." autocomplete="off" aria-label="הודעה">
+  <button type="submit" id="send" aria-label="שליחה" disabled>
+    <svg viewBox="0 0 24 24" aria-hidden="true" style="transform:scaleX(-1)"><path d="M3 20.5v-6.7l9-1.8-9-1.8V3.5L22 12 3 20.5Z"/></svg>
+  </button>
+</form>
+
+<script type="module">
+import { Conversation } from "https://esm.sh/@elevenlabs/client";
+
+const AGENT_ID = "agent_8401ma1df0dzfj8t5np3jjppcd0p";
+const $ = (id) => document.getElementById(id);
+const chat = $("chat"), hero = $("hero"), orb = $("orb"), statusEl = $("status");
+const mic = $("mic"), text = $("text"), send = $("send"), form = $("form");
+let convo = null, starting = false, lastTyped = "";
+
+const setStatus = (t) => (statusEl.textContent = t || "");
+
+function addMsg(role, message) {
+  if (role === "user" && message === lastTyped) { lastTyped = ""; return; }
+  if (hero) hero.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + role;
+  d.textContent = message;
+  chat.appendChild(d);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+async function start() {
+  if (convo || starting) return;
+  starting = true;
+  setStatus("מתחבר...");
+  try {
+    await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (e) {
+    setStatus("צריך לאשר גישה למיקרופון בדפדפן כדי לדבר בקול.");
+    starting = false;
+    return;
+  }
+  try {
+    convo = await Conversation.startSession({
+      agentId: AGENT_ID,
+      connectionType: "webrtc",
+      onConnect: () => {
+        mic.classList.add("on");
+        mic.setAttribute("aria-label", "סיום שיחה");
+        orb.classList.add("live");
+        setStatus("מקשיב...");
+      },
+      onDisconnect: () => {
+        convo = null;
+        mic.classList.remove("on");
+        mic.setAttribute("aria-label", "התחלת שיחה קולית");
+        orb.classList.remove("live", "speaking");
+        setStatus("");
+      },
+      onMessage: (m) => addMsg(m.source === "user" ? "user" : "ai", m.message),
+      onModeChange: ({ mode }) => {
+        orb.classList.toggle("speaking", mode === "speaking");
+        setStatus(mode === "speaking" ? "מדבר..." : "מקשיב...");
+      },
+      onError: (e) => setStatus("אירעה שגיאה בחיבור. נסו שוב."),
+    });
+  } catch (e) {
+    console.error(e);
+    convo = null;
+    setStatus("לא הצלחתי להתחבר. נסו שוב בעוד רגע.");
+  }
+  starting = false;
+}
+
+async function stop() {
+  if (convo) await convo.endSession();
+}
+
+mic.addEventListener("click", () => (convo ? stop() : start()));
+
+text.addEventListener("input", () => (send.disabled = !text.value.trim()));
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const v = text.value.trim();
+  if (!v) return;
+  text.value = "";
+  send.disabled = true;
+  if (!convo) {
+    // text-only session: no mic needed
+    setStatus("מתחבר...");
+    try {
+      convo = await Conversation.startSession({
+        agentId: AGENT_ID,
+        connectionType: "websocket",
+        textOnly: true,
+        onMessage: (m) => addMsg(m.source === "user" ? "user" : "ai", m.message),
+        onDisconnect: () => { convo = null; setStatus(""); },
+        onError: () => setStatus("אירעה שגיאה בחיבור. נסו שוב."),
+      });
+      setStatus("");
+    } catch (err) {
+      console.error(err);
+      setStatus("לא הצלחתי להתחבר. נסו שוב בעוד רגע.");
+      return;
+    }
+  }
+  addMsg("user", v);
+  lastTyped = v;
+  convo.sendUserMessage(v);
+});
+</script>
 </body>
 </html>
