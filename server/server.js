@@ -117,7 +117,7 @@ http.createServer(async (req, res) => {
         h.push(now); startHits.set(ip, h);
         const done = (cloneHits.get(ip) || []).filter((t) => now - t < 86400000);
         if (done.length >= 1) return send(res, 429, { error: "one_per_day" });
-        let used = 0; try { used = (await listUserVoices(false)).length; } catch { return send(res, 502, { error: "provider_error" }); }
+        let used = 0; try { used = (await listUserVoices(false)).length; } catch (e) { return send(res, 502, { error: /list_40[13]/.test(String(e.message)) ? "key_permission" : "provider_error" }); }
         if (used >= MAX_VOICES) return send(res, 429, { error: "full" });
         if (sessions.size >= 20) return send(res, 429, { error: "busy" });
         const token = crypto.randomBytes(16).toString("hex");
