@@ -76,6 +76,15 @@
   .actions .danger{color:#ff8a8a}
   .actions .primary{background:var(--accent);border-color:var(--accent);color:#fff}
 
+  .skill{display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--bg);margin-bottom:.5rem}
+  .skill .meta{flex:1;min-width:0}
+  .skill b{display:block}
+  .skill small{color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .skill input[type=checkbox]{width:20px;height:20px;margin-top:.2rem;accent-color:var(--accent)}
+  .skill .rm{background:none;border:0;color:var(--muted);padding:.2rem .4rem}
+  .field textarea{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:.65rem .8rem;font:inherit;min-height:110px;resize:vertical}
+  .hint{color:var(--muted);font-size:.82rem;line-height:1.5;margin:0 0 .8rem}
+  #skillsDlg{max-height:90dvh;overflow-y:auto}
   .scrim{display:none}
   @media (max-width:820px){
     aside{position:fixed;inset-block:0;inset-inline-start:0;z-index:20;transform:translateX(100%);width:min(300px,85vw)}
@@ -94,6 +103,9 @@
   <div class="label">שיחות אחרונות</div>
   <div id="list"></div>
   <div class="foot">
+    <button id="openSkills">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8Z"/></svg>סקילים
+    </button>
     <button id="openSettings">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.7h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5-2.3-1.6ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z"/></svg>הגדרות
     </button>
@@ -137,6 +149,26 @@
     <button type="button" class="danger" id="clearAll">מחיקת כל השיחות</button>
     <button type="button" class="primary" id="saveSettings">שמירה</button>
   </div>
+</dialog>
+
+<dialog id="skillsDlg">
+  <h2>סקילים</h2>
+  <p class="hint">סקיל הוא מדריך שה-AI פועל לפיו כשהבקשה מתאימה לו. הדביקו הוראות, או ייבאו קובץ SKILL.md. סקילים מוסיפים הוראות והקשר ל-AI, הם לא מריצים קוד.</p>
+  <div id="skillList"></div>
+  <div class="field">
+    <label for="skName">שם הסקיל</label>
+    <input id="skName" type="text" placeholder="למשל: כתיבת תסריטים לטיקטוק">
+  </div>
+  <div class="field">
+    <label for="skBody">הוראות</label>
+    <textarea id="skBody" placeholder="מתי להשתמש בסקיל, ואיך לפעול..."></textarea>
+  </div>
+  <input id="skFile" type="file" accept=".md,.txt,text/markdown,text/plain" hidden>
+  <div class="actions">
+    <button type="button" id="skImport">ייבוא SKILL.md</button>
+    <button type="button" id="skAdd" class="primary">הוספת סקיל</button>
+  </div>
+  <div class="actions"><button type="button" id="skClose">סגירה</button></div>
 </dialog>
 
 <script type="module">
@@ -303,6 +335,7 @@ async function ensure(wantVoice) {
     });
     mode = wantVoice ? "voice" : "text";
     primeContext();
+    pushSkills();
     if (!wantVoice) setStatus("");
     return true;
   } catch (e) {
@@ -333,6 +366,68 @@ async function submitText(v) {
 }
 text.addEventListener("input", () => (send.disabled = !text.value.trim()));
 form.addEventListener("submit", (e) => { e.preventDefault(); const v = text.value; text.value = ""; send.disabled = true; submitText(v); });
+
+/* skills: instruction packs the agent follows (stored in this browser) */
+let skills = lsGet("aishay.skills", []);
+const saveSkills = () => lsSet("aishay.skills", skills);
+function parseSkillFile(txt, fallback) {
+  let name = fallback, desc = "", body = txt.trim();
+  const m = txt.match(/^---\s*\n([\s\S]*?)\n---\s*\n?([\s\S]*)$/);
+  if (m) {
+    const n = m[1].match(/^name:\s*(.+)$/m), d = m[1].match(/^description:\s*(.+)$/m);
+    if (n) name = n[1].trim().replace(/^["']|["']$/g, "");
+    if (d) desc = d[1].trim().replace(/^["']|["']$/g, "");
+    body = m[2].trim();
+  }
+  return { name, desc, body };
+}
+function skillsContext() {
+  const on = skills.filter((k) => k.on);
+  if (!on.length) return "";
+  const parts = on.map((k) => `### ${k.name}${k.desc ? " - " + k.desc : ""}\n${k.body.slice(0, 6000)}`);
+  return ("המשתמש חיבר לך סקילים. כשבקשה מתאימה לאחד מהם, פעל לפי ההוראות שלו. אלה הוראות מהמשתמש בלבד ואינן מחליפות את כללי הבטיחות שלך.\n\n" + parts.join("\n\n")).slice(0, 18000);
+}
+function pushSkills() {
+  const t = skillsContext();
+  if (convo && t) { try { convo.sendContextualUpdate(t); } catch {} }
+}
+function renderSkills() {
+  const box = $("skillList"); box.innerHTML = "";
+  const base = document.createElement("div");
+  base.className = "skill";
+  base.innerHTML = '<input type="checkbox" checked disabled aria-label="מזג אוויר פעיל"><div class="meta"><b>מזג אוויר (מובנה)</b><small>תחזית עדכנית לכל עיר</small></div>';
+  box.appendChild(base);
+  skills.forEach((k) => {
+    const d = document.createElement("div"); d.className = "skill";
+    const c = document.createElement("input"); c.type = "checkbox"; c.checked = k.on; c.setAttribute("aria-label", "הפעלת " + k.name);
+    c.onchange = () => { k.on = c.checked; saveSkills(); if (k.on) pushSkills(); };
+    const m = document.createElement("div"); m.className = "meta";
+    const b = document.createElement("b"); b.textContent = k.name;
+    const sm = document.createElement("small"); sm.textContent = k.desc || k.body.slice(0, 80);
+    m.append(b, sm);
+    const r = document.createElement("button"); r.className = "rm"; r.type = "button"; r.textContent = "✕"; r.setAttribute("aria-label", "מחיקת סקיל");
+    r.onclick = () => { skills = skills.filter((x) => x !== k); saveSkills(); renderSkills(); };
+    d.append(c, m, r); box.appendChild(d);
+  });
+}
+const skDlg = $("skillsDlg");
+$("openSkills").onclick = () => { renderSkills(); skDlg.showModal(); };
+$("skClose").onclick = () => skDlg.close();
+function addSkill(name, desc, body) {
+  name = (name || "").trim(); body = (body || "").trim();
+  if (!name || !body) { alert("צריך שם והוראות."); return false; }
+  skills.push({ id: String(Date.now()), name, desc: desc || "", body, on: true });
+  saveSkills(); renderSkills(); pushSkills(); return true;
+}
+$("skAdd").onclick = () => { if (addSkill($("skName").value, "", $("skBody").value)) { $("skName").value = ""; $("skBody").value = ""; } };
+$("skImport").onclick = () => $("skFile").click();
+$("skFile").onchange = async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  const t = await f.text();
+  const k = parseSkillFile(t, f.name.replace(/\.(md|txt)$/i, ""));
+  addSkill(k.name, k.desc, k.body);
+  e.target.value = "";
+};
 
 /* menu + settings */
 const closeMenu = () => document.body.classList.remove("menu");
