@@ -124,7 +124,13 @@ async function stripeGet(path) {
   if (!r.ok) throw new Error("stripe_" + r.status);
   return j;
 }
+const ADMIN_CODES = String(process.env.ADMIN_CODES || "").split(",").map((x) => x.trim()).filter((x) => x.length >= 16);
+function isAdmin(code) {
+  const c = Buffer.from(String(code || "").trim());
+  return ADMIN_CODES.some((a) => { const b = Buffer.from(a); return b.length === c.length && crypto.timingSafeEqual(b, c); });
+}
 async function proActive(code) {
+  if (isAdmin(code)) return true;
   if (!STRIPE || !SECRET) return false;
   const sub = parseCode(code); if (!sub) return false;
   const c = proCache.get(code);
@@ -211,7 +217,7 @@ http.createServer(async (req, res) => {
         h.push(now); textHits.set(ip, h);
       } else if (pro) {
         const pd = proDay.get(code); const t = today(); const n = pd && pd.day === t ? pd.n : 0;
-        if (n >= PRO_SESSIONS_DAY) return send(res, 429, { error: "rate_limit" });
+        if (!isAdmin(code) && n >= PRO_SESSIONS_DAY) return send(res, 429, { error: "rate_limit" });
         proDay.set(code, { day: t, n: n + 1 });
         reserved = BLOCK_SECS;
       } else {
