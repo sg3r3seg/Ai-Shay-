@@ -162,23 +162,36 @@ const saveChats = () => lsSet("aishay.chats", chats);
 
 /* weather tool: Open-Meteo, no key */
 const WMO = {0:"שמיים בהירים",1:"בהיר ברובו",2:"מעונן חלקית",3:"מעונן",45:"ערפל",48:"ערפל",51:"טפטוף קל",53:"טפטוף",55:"טפטוף חזק",61:"גשם קל",63:"גשם",65:"גשם חזק",71:"שלג קל",73:"שלג",75:"שלג כבד",80:"ממטרים קלים",81:"ממטרים",82:"ממטרים חזקים",95:"סופת רעמים",96:"סופת רעמים עם ברד",99:"סופת רעמים עם ברד"};
+async function weatherFallback(name) {
+  const w = await (await fetch(`https://wttr.in/${encodeURIComponent(name)}?format=j1`)).json();
+  const c = w.current_condition[0];
+  const days = ["היום", "מחר", "מחרתיים"];
+  const fc = w.weather.slice(0, 3).map((d, i) => {
+    const rain = Math.max(...d.hourly.map((h) => +h.chanceofrain || 0));
+    return `${days[i]}: ${d.mintempC} עד ${d.maxtempC} מעלות, סיכוי לגשם ${rain}%`;
+  }).join("; ");
+  const area = (w.nearest_area && w.nearest_area[0] && w.nearest_area[0].areaName[0].value) || name;
+  return `מזג האוויר ב${area} עכשיו: ${c.temp_C} מעלות (מרגיש כמו ${c.FeelsLikeC}), ${c.weatherDesc[0].value}, לחות ${c.humidity}%, רוח ${c.windspeedKmph} קמ"ש. תחזית: ${fc}.`;
+}
 async function getWeather({ city } = {}) {
   const name = (city || settings.city || "").trim();
   if (!name) return "לא צוינה עיר. תשאל את המשתמש באיזו עיר.";
   try {
     const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(name)}&count=1&language=he`)).json();
     const p = g.results && g.results[0];
-    if (!p) return `לא מצאתי עיר בשם ${name}.`;
+    if (!p) throw new Error("not found");
     const u = `https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}` +
       `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m` +
       `&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=3`;
     const w = await (await fetch(u)).json();
+    if (w.error || !w.current) throw new Error("forecast failed");
     const c = w.current, d = w.daily;
     const days = ["היום", "מחר", "מחרתיים"];
     const fc = d.time.map((_, i) => `${days[i]}: ${Math.round(d.temperature_2m_min[i])} עד ${Math.round(d.temperature_2m_max[i])} מעלות, ${WMO[d.weather_code[i]] || ""}, סיכוי לגשם ${d.precipitation_probability_max[i] ?? 0}%`).join("; ");
     return `מזג האוויר ב${p.name}${p.country ? ", " + p.country : ""} עכשיו: ${Math.round(c.temperature_2m)} מעלות (מרגיש כמו ${Math.round(c.apparent_temperature)}), ${WMO[c.weather_code] || ""}, לחות ${c.relative_humidity_2m}%, רוח ${Math.round(c.wind_speed_10m)} קמ"ש. תחזית: ${fc}.`;
   } catch (e) {
-    return "לא הצלחתי להביא את מזג האוויר כרגע.";
+    try { return await weatherFallback(name); }
+    catch { return `לא הצלחתי להביא את מזג האוויר של ${name} כרגע.`; }
   }
 }
 
