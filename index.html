@@ -7,6 +7,14 @@
 <meta name="description" content="Echo - עוזר קולי וצ'אט בעברית, בקול של שי.">
 <meta property="og:title" content="Echo">
 <meta property="og:description" content="דברו עם הגרסה הדיגיטלית של שי, בקול ובצ'אט.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b0f1a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Echo">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
@@ -71,6 +79,29 @@
   .chip .box{display:flex;align-items:center;gap:.5rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.35rem .5rem;font-size:.85rem;max-width:100%}
   .chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}
   .chip .x{background:none;border:0;color:var(--text);font-size:1.1rem;width:auto;height:auto;border-radius:0}
+  #vo{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;background:radial-gradient(120% 70% at 50% 108%,#24456b 0%,#121a2c 45%,#0b0f1a 75%);padding:env(safe-area-inset-top) 1rem env(safe-area-inset-bottom)}
+  #vo.on{display:flex}
+  #vo .vtop{width:100%;display:flex;justify-content:space-between;padding:.9rem 0}
+  #vo .rb{width:48px;height:48px;border-radius:50%;border:0;background:#ffffff1c;color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none}
+  #vo .rb svg{width:22px;height:22px;fill:currentColor}
+  #vo .rb:active{transform:scale(.94)}
+  #vo .mid{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1rem;text-align:center}
+  #voOrb{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,#14527f);box-shadow:0 0 80px #2792dc99;transition:transform .3s}
+  #vo.listen #voOrb{animation:pulse 2.2s ease-in-out infinite}
+  #vo.speak #voOrb{animation:pulse .65s ease-in-out infinite}
+  #vo.think #voOrb{animation:pulse 1.1s ease-in-out infinite;opacity:.8}
+  #voTitle{font-size:1.9rem;font-weight:500;letter-spacing:-.01em}
+  #voSub{color:var(--muted);min-height:1.4em;font-size:1rem}
+  #voCap{max-width:34rem;max-height:26dvh;overflow:auto;color:#dbe3ff;font-size:1.05rem;line-height:1.55;padding:0 .5rem}
+  #vo .vbar{width:100%;display:flex;flex-direction:column;align-items:center;gap:1.1rem;padding:.5rem 0 1.2rem}
+  #vo #voMic{width:92px;height:92px;background:#ffffff2b;box-shadow:0 8px 30px #0006}
+  #vo #voMic svg{width:38px;height:38px}
+  #vo #voMic.muted{background:#fff;color:#111}
+  #vo .row{width:100%;max-width:28rem;display:flex;align-items:center;justify-content:space-between;gap:.6rem}
+  #vo .pill{height:48px;padding:0 1.1rem;border-radius:999px;border:0;background:#ffffff1c;color:var(--text);font:inherit;font-size:.95rem;cursor:pointer}
+  #vo #voEnd{background:#fff;color:#111}
+  #vo .rb.off{opacity:.55}
+  @media (prefers-reduced-motion:reduce){#vo #voOrb{animation:none!important}}
   #cam{position:fixed;inset:0;z-index:40;background:#000;display:none;flex-direction:column}
   #cam.on{display:flex}
   #cam video{flex:1;min-height:0;width:100%;object-fit:cover;background:#000}
@@ -151,6 +182,27 @@
   </div>
   <div id="chat" aria-live="polite"></div>
   <div class="status" id="status"></div>
+  <div id="vo" role="dialog" aria-label="שיחה קולית עם Echo">
+    <div class="vtop">
+      <button type="button" class="rb" id="voMin" aria-label="מזעור, חזרה לצ'אט"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6Zm0 5h12v2H3v-2Zm0 5h18v2H3v-2Z"/></svg></button>
+      <button type="button" class="rb" id="voSet" aria-label="הגדרות"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.7 7.7 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1l-.4-2.7h-4l-.4 2.7a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L4.6 11a7.7 7.7 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.7 1.7 1l.4 2.7h4l.4-2.7c.6-.3 1.2-.6 1.7-1l2.5 1 2-3.5-2.3-1.6ZM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Z"/></svg></button>
+    </div>
+    <div class="mid">
+      <div id="voOrb" aria-hidden="true"></div>
+      <div id="voTitle">בוא נדבר</div>
+      <div id="voSub" aria-live="polite"></div>
+      <div id="voCap"></div>
+    </div>
+    <div class="vbar">
+      <button type="button" class="rb" id="voMic" aria-label="השתקת המיקרופון"><svg viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2Z"/></svg></button>
+      <div class="row">
+        <button type="button" class="rb" id="voCam" aria-label="מצלמה חיה, Echo רואה"><svg viewBox="0 0 24 24"><path d="M9 4 7.2 6H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-3.2L15 4H9Zm3 4.5A4.5 4.5 0 1 1 12 17.5a4.5 4.5 0 0 1 0-9Zm0 2A2.5 2.5 0 1 0 12 15.5a2.5 2.5 0 0 0 0-5Z"/></svg></button>
+        <button type="button" class="pill" id="voModel">Echo · Opus</button>
+        <button type="button" class="rb" id="voSpk" aria-label="השתקת הקול של Echo"><svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 4V5L7 9H3Zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4Zm-2.5-9v2.1a7 7 0 0 1 0 13.8V21a9 9 0 0 0 0-18Z"/></svg></button>
+        <button type="button" class="rb" id="voEnd" aria-label="סיום השיחה"><svg viewBox="0 0 24 24"><path d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z"/></svg></button>
+      </div>
+    </div>
+  </div>
   <div id="cam" role="dialog" aria-label="מצלמה חיה">
   <video id="camVideo" autoplay playsinline muted></video>
   <div class="top"><b>Echo רואה</b><span><button type="button" id="camFlip">החלפת מצלמה</button> <button type="button" id="camClose">סגירה ✕</button></span></div>
@@ -197,6 +249,19 @@
       <option value="18">גדול</option>
     </select>
   </div>
+  <div class="field">
+    <label for="setCaps">כתוביות בשיחה קולית</label>
+    <select id="setCaps"><option value="on">מוצגות</option><option value="off">מוסתרות</option></select>
+  </div>
+  <div class="field">
+    <label for="setVol">עוצמת הקול של Echo</label>
+    <input id="setVol" type="range" min="0" max="100" step="5">
+  </div>
+  <div class="field">
+    <label for="setTalk">לחיצה על המיקרופון</label>
+    <select id="setTalk"><option value="full">פותחת מסך שיחה מלא</option><option value="inline">נשארת בצ'אט</option></select>
+  </div>
+  <div class="actions" id="installRow"><button type="button" id="installBtn">התקנה כאפליקציה במסך הבית</button></div>
   <div class="actions">
     <button type="button" class="danger" id="clearAll">מחיקת כל השיחות</button>
     <button type="button" class="primary" id="saveSettings">שמירה</button>
@@ -264,7 +329,7 @@ const mic = $("mic"), text = $("text"), send = $("send"), form = $("form");
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 let chats = lsGet("aishay.chats", []);
-let settings = Object.assign({ city: "", size: "16" }, lsGet("aishay.settings", {}));
+let settings = Object.assign({ city: "", size: "16", caps: "on", vol: "100", talk: "full" }, lsGet("aishay.settings", {}));
 let currentId = null, convo = null, mode = null, busy = false, lastTyped = "";
 
 const applySettings = () => document.documentElement.style.setProperty("--fs", settings.size + "px");
@@ -471,12 +536,48 @@ async function echoPhoto({ prompt, orientation } = {}) {
   }
 }
 
+/* full-screen voice mode */
+const vo = $("vo");
+let voMuted = false, voSpkOff = false, voOpen = false;
+function voState(st) { vo.classList.remove("listen", "speak", "think"); if (st) vo.classList.add(st); }
+function voCapShow() { $("voCap").style.display = settings.caps === "off" ? "none" : ""; }
+function applyVolume() { if (convo) { try { convo.setVolume({ volume: voSpkOff ? 0 : Number(settings.vol) / 100 }); } catch {} } }
+function openVo() {
+  voOpen = true; vo.classList.add("on"); voMuted = false; voSpkOff = false;
+  $("voMic").classList.remove("muted"); $("voSpk").classList.remove("off");
+  $("voCap").textContent = ""; $("voSub").textContent = "מתחבר..."; voState("think"); voCapShow();
+}
+function hideVo() { voOpen = false; vo.classList.remove("on"); }
+function closeVo() { hideVo(); voState(""); }
+$("voMin").onclick = hideVo;
+$("voEnd").onclick = async () => { closeVo(); await endSession(); };
+$("voMic").onclick = () => {
+  if (!convo) return; voMuted = !voMuted;
+  try { convo.setMicMuted(voMuted); } catch {}
+  $("voMic").classList.toggle("muted", voMuted);
+  $("voSub").textContent = voMuted ? "המיקרופון מושתק" : "מקשיב...";
+  $("voMic").setAttribute("aria-label", voMuted ? "ביטול השתקה" : "השתקת המיקרופון");
+};
+$("voSpk").onclick = () => { voSpkOff = !voSpkOff; $("voSpk").classList.toggle("off", voSpkOff); applyVolume(); };
+$("voCam").onclick = () => openCam();
+$("voModel").onclick = () => { $("voSub").textContent = "Echo רץ על Claude Opus"; };
+const voOnMode = (md) => {
+  if (md === "speaking") { voState("speak"); $("voSub").textContent = "מדבר..."; }
+  else { voState("listen"); $("voSub").textContent = voMuted ? "המיקרופון מושתק" : "מקשיב..."; }
+};
+const voOnMsg = (role, msg) => {
+  if (!voOpen) return;
+  if (role === "user") { $("voSub").textContent = "חושב..."; voState("think"); $("voCap").textContent = ""; }
+  else $("voCap").textContent = msg;
+};
+
 /* chats */
 async function endSession() {
   const c = convo; convo = null; mode = null;
   if (c) { try { await c.endSession(); } catch {} }
   mic.classList.remove("on");
   mic.setAttribute("aria-label", "התחלת שיחה קולית");
+  if (typeof closeVo === "function") closeVo();
   const o = document.getElementById("orb"); if (o) o.classList.remove("live", "speaking");
   setStatus("");
 }
@@ -502,12 +603,13 @@ function callbacks(isVoice) {
         mic.classList.add("on"); mic.setAttribute("aria-label", "סיום שיחה");
         const o = document.getElementById("orb"); if (o) o.classList.add("live");
         setStatus("מקשיב...");
+        applyVolume(); if (voOpen) voOnMode("listening");
       }
     },
-    onDisconnect: () => { convo = null; mode = null; mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
-    onMessage: (m) => addMessage(m.source === "user" ? "user" : "ai", m.message),
-    onModeChange: ({ mode: md }) => { if (isVoice) setStatus(md === "speaking" ? "מדבר..." : "מקשיב..."); },
-    onError: () => setStatus("אירעה שגיאה בחיבור. נסו שוב."),
+    onDisconnect: () => { convo = null; mode = null; closeVo(); mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
+    onMessage: (m) => { const r = m.source === "user" ? "user" : "ai"; addMessage(r, m.message); if (isVoice) voOnMsg(r, m.message); },
+    onModeChange: ({ mode: md }) => { if (isVoice) { setStatus(md === "speaking" ? "מדבר..." : "מקשיב..."); if (voOpen) voOnMode(md); } },
+    onError: () => { setStatus("אירעה שגיאה בחיבור. נסו שוב."); if (voOpen) $("voSub").textContent = "אירעה שגיאה בחיבור"; },
   };
 }
 async function ensure(wantVoice) {
@@ -541,7 +643,9 @@ mic.addEventListener("click", async () => {
   busy = true;
   try { await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { setStatus("צריך לאשר גישה למיקרופון בדפדפן כדי לדבר בקול."); busy = false; return; }
-  await ensure(true);
+  if (settings.talk !== "inline") openVo();
+  const ok = await ensure(true);
+  if (!ok) closeVo();
   busy = false;
 });
 
@@ -866,15 +970,28 @@ $("menu").onclick = () => document.body.classList.add("menu");
 $("scrim").onclick = closeMenu;
 $("new").onclick = newChat;
 const dlg = $("settings");
-$("openSettings").onclick = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; dlg.showModal(); };
+const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; dlg.showModal(); };
+$("openSettings").onclick = openSettingsDlg;
+$("voSet").onclick = openSettingsDlg;
 $("saveSettings").onclick = () => {
-  settings = { city: $("setCity").value.trim(), size: $("setSize").value };
-  lsSet("aishay.settings", settings); applySettings(); dlg.close();
+  settings = { city: $("setCity").value.trim(), size: $("setSize").value, caps: $("setCaps").value, vol: $("setVol").value, talk: $("setTalk").value };
+  lsSet("aishay.settings", settings); applySettings(); applyVolume(); voCapShow(); dlg.close();
 };
 $("clearAll").onclick = async () => {
   if (!confirm("למחוק את כל השיחות מהדפדפן הזה?")) return;
   await endSession(); chats = []; currentId = null; saveChats(); renderChat(); renderList(); dlg.close();
 };
+
+/* install as app */
+let installEv = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEv = e; });
+const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+if (standalone) $("installRow").style.display = "none";
+$("installBtn").onclick = async () => {
+  if (installEv) { installEv.prompt(); try { await installEv.userChoice; } catch {} installEv = null; return; }
+  alert("באייפון: לחצו על כפתור השיתוף בספארי ואז 'הוספה למסך הבית'.\nבאנדרואיד: בתפריט של כרום בחרו 'התקנת אפליקציה' או 'הוספה למסך הבית'.");
+};
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 
 renderChat(); renderList();
 </script>
