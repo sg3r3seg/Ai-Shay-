@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI SHAY - העוזר האישי בקול של שי</title>
+<meta name="description" content="AI SHAY - עוזר קולי וצ'אט בעברית, בקול של שי.">
+<meta property="og:title" content="AI SHAY">
+<meta property="og:description" content="דברו עם הגרסה הדיגיטלית של שי, בקול ובצ'אט.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0b0f1a;--panel:#121829;--line:#222b44;--text:#eef2ff;--muted:#8d97b5;--accent:#2792dc;--accent2:#9ce6e6}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:Rubik,system-ui,sans-serif;background:radial-gradient(1200px 600px at 50% -10%,#16254a 0%,var(--bg) 60%);color:var(--text);display:flex;flex-direction:column;min-height:100dvh}
+  header{display:flex;align-items:center;gap:.75rem;padding:1rem 1.25rem;border-bottom:1px solid var(--line)}
+  .logo{width:36px;height:36px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent));box-shadow:0 0 24px #2792dc66}
+  header b{font-size:1.1rem;letter-spacing:.5px}
+  header span{color:var(--muted);font-size:.85rem;margin-inline-start:auto}
+  main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:2rem 1.25rem;gap:1.25rem}
+  .orb{width:140px;height:140px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,#14527f);box-shadow:0 0 80px #2792dc88;animation:pulse 4s ease-in-out infinite}
+  @keyframes pulse{50%{transform:scale(1.06);box-shadow:0 0 110px #2792dcaa}}
+  @media (prefers-reduced-motion:reduce){.orb{animation:none}}
+  h1{margin:0;font-size:clamp(1.8rem,6vw,3rem);font-weight:700}
+  p{margin:0;color:var(--muted);max-width:34rem;line-height:1.6}
+  .chips{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center;max-width:34rem}
+  .chips span{border:1px solid var(--line);background:var(--panel);padding:.45rem .9rem;border-radius:999px;font-size:.9rem}
+  .hint{font-size:.85rem}
+  footer{padding:1rem;text-align:center;color:var(--muted);font-size:.8rem}
+  elevenlabs-convai{position:fixed;inset-block-end:1rem;inset-inline-end:1rem}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo" aria-hidden="true"></div>
+  <b>AI SHAY</b>
+  <span>העוזר האישי בקול של שי</span>
+</header>
+<main>
+  <div class="orb" aria-hidden="true"></div>
+  <h1>היי, אני AI שי</h1>
+  <p>שואלים, מבקשים רעיונות, מתכננים פרויקטים או סתם מדברים. אפשר בקול או בהודעה, בעברית ובאנגלית.</p>
+  <div class="chips" aria-label="דוגמאות">
+    <span>תן לי רעיון לסרטון</span>
+    <span>עזור לי לכתוב תסריט</span>
+    <span>הסבר לי משהו בקצרה</span>
+  </div>
+  <p class="hint">לחצו על הבועה בפינה כדי להתחיל שיחה, ואשרו גישה למיקרופון כשהדפדפן ישאל.</p>
+</main>
+<footer>AI SHAY הוא AI בקול של שי, לא שי עצמו.</footer>
+
+<elevenlabs-convai agent-id="agent_8401ma1df0dzfj8t5np3jjppcd0p"></elevenlabs-convai>
+<script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
+</body>
+</html>
