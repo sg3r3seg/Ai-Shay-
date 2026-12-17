@@ -1,5 +1,6 @@
 // EchoVideo backend: keeps the ElevenLabs key on the server and limits usage.
 import http from "node:http";
+import crypto from "node:crypto";
 
 const KEY = process.env.ELEVENLABS_API_KEY || "";
 const MODEL = process.env.VIDEO_MODEL || "bytedance-seedance-v2-fast";
@@ -8,9 +9,21 @@ const RES = process.env.VIDEO_RESOLUTION || "720p";
 const DAILY = Number(process.env.DAILY_LIMIT || 10);
 const PER_IP_HOUR = Number(process.env.PER_IP_HOUR || 3);
 const ORIGINS = (process.env.ALLOWED_ORIGINS || "https://ai-shay.onrender.com").split(",");
-const API = "https://api.elevenlabs.io/v1/flows/video";
+const BASE = process.env.ELEVEN_BASE || "https://api.elevenlabs.io";
+const API = BASE + "/v1/flows/video";
+// voice cloning ("add your voice")
+const MIN_SECS = Number(process.env.VOICE_MIN_SECS || 900);       // 15 minutes of speech
+const MAX_VOICES = Number(process.env.MAX_USER_VOICES || 15);      // cloned voices alive at once
+const TTL_HOURS = Number(process.env.VOICE_TTL_HOURS || 72);       // auto-delete after this many hours
+const MAX_CHUNKS = 25, CHUNK_MIN = 15, CHUNK_MAX = 120;
+const MAX_MEM = Number(process.env.VOICE_MAX_MEM_MB || 120) * 1048576;
+const VOICE_PREFIX = "echo-user-";
 const ASPECT = { vertical: "9:16", horizontal: "16:9", square: "1:1" };
 
+const sessions = new Map();          // token -> { ip, at, chunks: Map(index -> {buf, secs}) }
+const cloneHits = new Map();         // ip -> [timestamps of successful clones]
+const startHits = new Map();         // ip -> [timestamps of start attempts]
+let voiceCache = { at: 0, list: [] };
 let day = new Date().toISOString().slice(0, 10), dayCount = 0;
 const ipHits = new Map();
 
@@ -18,8 +31,8 @@ function cors(req, res) {
   const o = req.headers.origin;
   if (o && ORIGINS.includes(o)) res.setHeader("Access-Control-Allow-Origin", o);
   res.setHeader("Vary", "Origin");
-  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET,POST,DELETE,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,X-Voice-Secret");
 }
 function send(res, code, obj) {
   res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" });
@@ -32,6 +45,50 @@ function body(req) {
     req.on("end", () => { try { ok(JSON.parse(d || "{}")); } catch { ok({}); } });
   });
 }
+function rawBody(req, max) {
+  return new Promise((ok, no) => {
+    const parts = []; let n = 0;
+    req.on("data", (c) => { n += c.length; if (n > max) { no(new Error("too_big")); req.destroy(); } else parts.push(c); });
+    req.on("end", () => ok(Buffer.concat(parts)));
+    req.on("error", no);
+  });
+}
+function parseWav(b) {
+  if (b.length < 44 || b.toString("ascii", 0, 4) !== "RIFF" || b.toString("ascii", 8, 12) !== "WAVE") return null;
+  let off = 12, fmt = null, dataLen = 0;
+  while (off + 8 <= b.length) {
+    const id = b.toString("ascii", off, off + 4), len = b.readUInt32LE(off + 4);
+    if (id === "fmt ") fmt = { tag: b.readUInt16LE(off + 8), ch: b.readUInt16LE(off + 10), sr: b.readUInt32LE(off + 12), bits: b.readUInt16LE(off + 22) };
+    if (id === "data") { dataLen = Math.min(len, b.length - off - 8); break; }
+    off += 8 + len + (len % 2);
+  }
+  if (!fmt || fmt.tag !== 1 || fmt.ch !== 1 || fmt.bits !== 16 || fmt.sr < 16000 || fmt.sr > 48000) return null;
+  return { secs: dataLen / (fmt.sr * 2) };
+}
+const sign = (id) => crypto.createHmac("sha256", KEY || "x").update("voice:" + id).digest("hex").slice(0, 32);
+function memUsed() { let n = 0; for (const s of sessions.values()) for (const c of s.chunks.values()) n += c.buf.length; return n; }
+async function listUserVoices(force) {
+  if (!force && Date.now() - voiceCache.at < 60000) return voiceCache.list;
+  const r = await fetch(BASE + "/v1/voices", { headers: { "xi-api-key": KEY } });
+  if (!r.ok) throw new Error("list_" + r.status);
+  const j = await r.json();
+  voiceCache = { at: Date.now(), list: (j.voices || []).filter((v) => String(v.name || "").startsWith(VOICE_PREFIX)) };
+  return voiceCache.list;
+}
+async function cleanupVoices() {
+  if (!KEY) return;
+  try {
+    const list = await listUserVoices(true), now = Date.now();
+    for (const v of list) {
+      const t = Number(String(v.name).slice(VOICE_PREFIX.length).split("-")[0]) * 1000;
+      if (t && now - t > TTL_HOURS * 3600000)
+        await fetch(`${BASE}/v1/voices/${v.voice_id}`, { method: "DELETE", headers: { "xi-api-key": KEY } }).catch(() => {});
+    }
+    voiceCache.at = 0;
+  } catch {}
+  for (const [k, s] of sessions) if (Date.now() - s.at > 2 * 3600000) sessions.delete(k);
+}
+setInterval(cleanupVoices, 3600000); setTimeout(cleanupVoices, 15000);
 function allowed(req) {
   const o = req.headers.origin;
   return !o || ORIGINS.includes(o);
@@ -46,9 +103,73 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/" || url.pathname === "/healthz")
-      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL });
+      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
     if (!allowed(req)) return send(res, 403, { error: "forbidden" });
     if (!KEY) return send(res, 503, { error: "not_configured" });
+
+    if (url.pathname.startsWith("/voice")) {
+      const ip = ipOf(req), now = Date.now();
+      if (req.method === "POST" && url.pathname === "/voice/start") {
+        const b = await body(req);
+        if (b.consent !== true) return send(res, 400, { error: "consent_required" });
+        const h = (startHits.get(ip) || []).filter((t) => now - t < 3600000);
+        if (h.length >= 5) return send(res, 429, { error: "rate_limit" });
+        h.push(now); startHits.set(ip, h);
+        const done = (cloneHits.get(ip) || []).filter((t) => now - t < 86400000);
+        if (done.length >= 1) return send(res, 429, { error: "one_per_day" });
+        let used = 0; try { used = (await listUserVoices(false)).length; } catch { return send(res, 502, { error: "provider_error" }); }
+        if (used >= MAX_VOICES) return send(res, 429, { error: "full" });
+        if (sessions.size >= 20) return send(res, 429, { error: "busy" });
+        const token = crypto.randomBytes(16).toString("hex");
+        sessions.set(token, { ip, at: now, chunks: new Map() });
+        return send(res, 200, { token, minSecs: MIN_SECS, maxChunks: MAX_CHUNKS });
+      }
+      if (req.method === "POST" && url.pathname === "/voice/sample") {
+        const s = sessions.get(url.searchParams.get("token") || "");
+        const idx = Number(url.searchParams.get("n"));
+        if (!s || s.ip !== ip) return send(res, 404, { error: "no_session" });
+        if (!Number.isInteger(idx) || idx < 0 || idx >= MAX_CHUNKS) return send(res, 400, { error: "bad_index" });
+        let buf; try { buf = await rawBody(req, 7 * 1048576); } catch { return send(res, 413, { error: "too_big" }); }
+        const w = parseWav(buf);
+        if (!w) return send(res, 400, { error: "bad_audio" });
+        if (w.secs < CHUNK_MIN || w.secs > CHUNK_MAX) return send(res, 400, { error: "bad_length" });
+        if (memUsed() + buf.length > MAX_MEM) return send(res, 503, { error: "busy" });
+        s.chunks.set(idx, { buf, secs: w.secs }); s.at = now;
+        let total = 0; for (const c of s.chunks.values()) total += c.secs;
+        return send(res, 200, { secs: Math.round(total), count: s.chunks.size });
+      }
+      if (req.method === "POST" && url.pathname === "/voice/create") {
+        const b = await body(req);
+        const token = String(b.token || ""), s = sessions.get(token);
+        if (!s || s.ip !== ip) return send(res, 404, { error: "no_session" });
+        let total = 0; for (const c of s.chunks.values()) total += c.secs;
+        if (total < MIN_SECS) return send(res, 400, { error: "too_short", secs: Math.round(total), need: MIN_SECS });
+        const fd = new FormData();
+        const id = Math.floor(now / 1000) + "-" + crypto.randomBytes(3).toString("hex");
+        fd.append("name", VOICE_PREFIX + id);
+        fd.append("description", "Echo user voice, auto-deleted after " + TTL_HOURS + "h");
+        fd.append("remove_background_noise", "false");
+        for (const [i, c] of [...s.chunks.entries()].sort((a, b2) => a[0] - b2[0]))
+          fd.append("files", new Blob([c.buf], { type: "audio/wav" }), `sample-${i}.wav`);
+        const r = await fetch(BASE + "/v1/voices/add", { method: "POST", headers: { "xi-api-key": KEY }, body: fd });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.voice_id) {
+          const perm = r.status === 401 || /permission/i.test(JSON.stringify(j));
+          return send(res, 502, { error: perm ? "key_permission" : "provider_error", status: r.status });
+        }
+        sessions.delete(token); voiceCache.at = 0;
+        const hits = cloneHits.get(ip) || []; hits.push(now); cloneHits.set(ip, hits);
+        return send(res, 200, { voice_id: j.voice_id, secret: sign(j.voice_id), expiresAt: now + TTL_HOURS * 3600000 });
+      }
+      const dm = url.pathname.match(/^\/voice\/([A-Za-z0-9]+)$/);
+      if (req.method === "DELETE" && dm) {
+        if (req.headers["x-voice-secret"] !== sign(dm[1])) return send(res, 403, { error: "forbidden" });
+        const r = await fetch(`${BASE}/v1/voices/${dm[1]}`, { method: "DELETE", headers: { "xi-api-key": KEY } });
+        voiceCache.at = 0;
+        return send(res, r.ok || r.status === 404 ? 200 : 502, { ok: r.ok });
+      }
+      return send(res, 404, { error: "not_found" });
+    }
 
     if (req.method === "POST" && url.pathname === "/video") {
       const { prompt, orientation } = await body(req);

@@ -126,6 +126,16 @@
 
   dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;padding:1.25rem;width:min(92vw,420px)}
   dialog::backdrop{background:#000a}
+  #vcDlg{max-height:92dvh;overflow:auto}
+  #vcTopic{font-size:1.25rem;font-weight:500;line-height:1.5;text-align:center;margin:.6rem 0 1rem;min-height:3.2em}
+  #vcTime{text-align:center;font-size:1.6rem;font-variant-numeric:tabular-nums;margin:.2rem 0}
+  .meter{height:8px;border-radius:99px;background:#ffffff1a;overflow:hidden;margin:.5rem 0}
+  .meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .15s}
+  #vcProg{text-align:center;color:var(--muted);font-size:.9rem}
+  #vcMsg{color:#ff9aa8;font-size:.9rem;min-height:1.2em;text-align:center;margin:.4rem 0}
+  #vcRecBtn.rec{background:#e5484d;border-color:#e5484d;color:#fff}
+  .chk{display:flex;gap:.6rem;align-items:flex-start;font-size:.9rem;line-height:1.5;margin:.6rem 0}
+  .chk input{width:20px;height:20px;margin-top:.15rem;accent-color:var(--accent);flex:none}
   dialog h2{margin:0 0 1rem;font-size:1.2rem}
   .field{display:flex;flex-direction:column;gap:.35rem;margin-bottom:1rem}
   .field label{color:var(--muted);font-size:.85rem}
@@ -261,6 +271,11 @@
     <label for="setTalk">לחיצה על המיקרופון</label>
     <select id="setTalk"><option value="full">פותחת מסך שיחה מלא</option><option value="inline">נשארת בצ'אט</option></select>
   </div>
+  <div class="field">
+    <label for="setVoice">הקול של Echo</label>
+    <select id="setVoice"><option value="default">ברירת מחדל (הקול של שי)</option><option value="mine">הקול שלי</option></select>
+  </div>
+  <div class="actions"><button type="button" id="vcAdd">🎙️ הוסף את הקול שלך</button><button type="button" class="danger" id="vcDel" style="display:none">מחיקת הקול שלי</button></div>
   <div class="actions" id="installRow"><button type="button" id="installBtn">התקנה כאפליקציה במסך הבית</button></div>
   <div class="actions">
     <button type="button" class="danger" id="clearAll">מחיקת כל השיחות</button>
@@ -291,6 +306,26 @@
   </div>
 </dialog>
 
+<dialog id="vcDlg">
+  <h2>הוסף את הקול שלך</h2>
+  <div id="vcIntro">
+    <p class="hint">מקליטים 15 דקות של דיבור חופשי, בקטעים קצרים של כדקה. אחר כך Echo מדבר בקול שלך. אפשר להפסיק בין קטעים, והקלטה ישנה נשמרת עד שתסיימו.</p>
+    <p class="hint">הקול נשמר בשירות ElevenLabs ונמחק אוטומטית אחרי <b id="vcTtl">72</b> שעות. אפשר למחוק אותו בכל רגע מההגדרות. מותר להקליט רק את הקול של עצמכם.</p>
+    <label class="chk"><input type="checkbox" id="vcConsent"><span>אני מאשר/ת שזה הקול שלי, ושמותר לשמור אותו ולהשתמש בו כדי ש-Echo ידבר בו.</span></label>
+    <div id="vcMsg0" class="hint"></div>
+    <div class="actions"><button type="button" id="vcClose0">ביטול</button><button type="button" class="primary" id="vcGo" disabled>התחלה</button></div>
+  </div>
+  <div id="vcRec" hidden>
+    <div id="vcTopic"></div>
+    <div id="vcTime">0:00</div>
+    <div class="meter" aria-hidden="true"><i id="vcLvl"></i></div>
+    <div class="meter" aria-label="התקדמות"><i id="vcBar"></i></div>
+    <div id="vcProg">0:00 מתוך 15:00</div>
+    <div id="vcMsg" role="status"></div>
+    <div class="actions"><button type="button" class="primary" id="vcRecBtn">התחל להקליט</button></div>
+    <div class="actions"><button type="button" id="vcCancel">ביטול</button><button type="button" class="primary" id="vcMake" disabled>צור את הקול שלי</button></div>
+  </div>
+</dialog>
 <dialog id="skillsDlg">
   <h2>סקילים</h2>
   <p class="hint">סקיל הוא מדריך שה-AI פועל לפיו כשהבקשה מתאימה לו. הדביקו הוראות, או ייבאו קובץ SKILL.md. סקילים מוסיפים הוראות והקשר ל-AI, הם לא מריצים קוד.</p>
@@ -329,7 +364,7 @@ const mic = $("mic"), text = $("text"), send = $("send"), form = $("form");
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 let chats = lsGet("aishay.chats", []);
-let settings = Object.assign({ city: "", size: "16", caps: "on", vol: "100", talk: "full" }, lsGet("aishay.settings", {}));
+let settings = Object.assign({ city: "", size: "16", caps: "on", vol: "100", talk: "full", voice: "default" }, lsGet("aishay.settings", {}));
 let currentId = null, convo = null, mode = null, busy = false, lastTyped = "";
 
 const applySettings = () => document.documentElement.style.setProperty("--fs", settings.size + "px");
@@ -627,6 +662,7 @@ async function ensure(wantVoice) {
       agentId: AGENT_ID,
       connectionType: wantVoice ? "webrtc" : "websocket",
       ...(wantVoice ? {} : { textOnly: true }),
+      ...(wantVoice && settings.voice === "mine" && getMyVoice() ? { overrides: { tts: { voiceId: getMyVoice().id } } } : {}),
       clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto, echo_video: echoVideo, create_skill: createSkillTool, look_through_camera: lookThroughCamera },
       ...callbacks(wantVoice),
     });
@@ -976,17 +1012,183 @@ $("menu").onclick = () => document.body.classList.add("menu");
 $("scrim").onclick = closeMenu;
 $("new").onclick = newChat;
 const dlg = $("settings");
-const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; dlg.showModal(); };
+const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; refreshVoiceUi(); $("setVoice").value = settings.voice; dlg.showModal(); };
 $("openSettings").onclick = openSettingsDlg;
 $("voSet").onclick = openSettingsDlg;
 $("saveSettings").onclick = () => {
-  settings = { city: $("setCity").value.trim(), size: $("setSize").value, caps: $("setCaps").value, vol: $("setVol").value, talk: $("setTalk").value };
+  settings = { city: $("setCity").value.trim(), size: $("setSize").value, caps: $("setCaps").value, vol: $("setVol").value, talk: $("setTalk").value, voice: ($("setVoice").value === "mine" && getMyVoice()) ? "mine" : "default" };
   lsSet("aishay.settings", settings); applySettings(); applyVolume(); voCapShow(); dlg.close();
 };
 $("clearAll").onclick = async () => {
   if (!confirm("למחוק את כל השיחות מהדפדפן הזה?")) return;
   await endSession(); chats = []; currentId = null; saveChats(); renderChat(); renderList(); dlg.close();
 };
+
+/* add your own voice */
+const MYV = "aishay.myvoice";
+function getMyVoice() { const v = lsGet(MYV, null); if (v && v.id && v.exp > Date.now()) return v; if (v) lsSet(MYV, null); return null; }
+function refreshVoiceUi() {
+  const has = !!getMyVoice();
+  $("vcDel").style.display = has ? "" : "none";
+  $("setVoice").querySelector('option[value="mine"]').disabled = !has;
+  if (!has && settings.voice === "mine") settings.voice = "default";
+}
+const VC_ERR = {
+  full: "כרגע יש יותר מדי קולות במערכת. נסו שוב מאוחר יותר.",
+  one_per_day: "אפשר ליצור קול אחד ביום מכל חיבור אינטרנט.",
+  rate_limit: "יותר מדי ניסיונות. נסו שוב בעוד שעה.",
+  busy: "השרת עמוס כרגע. נסו שוב בעוד רגע.",
+  key_permission: "למפתח של ElevenLabs אין הרשאה ליצור קולות. צריך להפעיל את ההרשאה בחשבון.",
+  provider_error: "שירות הקול לא הצליח ליצור את הקול. ייתכן שנגמרו הקרדיטים או המקומות.",
+  not_configured: "שירות הקולות לא מוגדר.",
+  no_session: "החיבור פג. התחילו מחדש.",
+  too_short: "עדיין אין מספיק הקלטה.",
+};
+const VC_TOPICS = [
+  "ספרו על היום שלכם עד עכשיו, מהבוקר ועד הרגע הזה.",
+  "תארו את הארוחה האהובה עליכם ואיך מכינים אותה.",
+  "ספרו על חבר או חברה שאתם הכי אוהבים לבלות איתם.",
+  "מה הייתם עושים אם היה לכם יום חופשי לגמרי?",
+  "תארו את המקום שבו אתם גרים, איך נראה הרחוב ומה יש מסביב.",
+  "ספרו על משחק או סרט שנהניתם ממנו לאחרונה.",
+  "הסבירו למישהו איך להכין קפה או תה, שלב אחרי שלב.",
+  "ספרו על חופשה או טיול שזכור לכם במיוחד.",
+  "איזה כישרון או מיומנות הייתם רוצים ללמוד, ולמה?",
+  "תארו את השיחה האחרונה שהייתה לכם עם מישהו קרוב.",
+  "מה הדבר שהכי מצחיק אתכם? ספרו סיפור מצחיק.",
+  "ספרו על החלום הכי גדול שלכם ומה צריך כדי להגשים אותו.",
+  "תארו מזג אוויר שאתם אוהבים ומה אתם עושים בו.",
+  "הסבירו מה אתם עושים ביום רגיל, מהבוקר עד הלילה.",
+  "ספרו על חיה או מקום בטבע שאתם אוהבים.",
+  "מה הייתם אומרים לעצמכם לפני חמש שנים?",
+  "תארו את הטלפון שלכם ואילו אפליקציות אתם הכי משתמשים בהן.",
+  "ספרו על משהו שלמדתם לאחרונה ושהפתיע אתכם.",
+  "תארו איך אתם מתארגנים לאירוע או למסיבה.",
+  "ספרו על התוכניות שלכם לשבוע הקרוב.",
+  "הסבירו למישהו איך משחקים במשחק שאתם אוהבים.",
+  "ספרו על ילדות: מקום, משחק או זיכרון שחשוב לכם.",
+  "מה הייתם משנים בעולם אם הייתם יכולים לשנות דבר אחד?",
+  "ספרו על מסעדה, חנות או מקום שאתם אוהבים ולמה.",
+  "דברו חופשי על כל נושא שעולה לכם בראש.",
+];
+const vcDlg = $("vcDlg");
+const fmtT = (x) => Math.floor(x / 60) + ":" + String(Math.floor(x % 60)).padStart(2, "0");
+const vc = { token: null, need: 900, total: 0, idx: 0, rec: null, timer: null, wake: null };
+function vcMsg(t) { $("vcMsg").textContent = t || ""; }
+function vcProg() {
+  $("vcBar").style.width = Math.min(100, (vc.total / vc.need) * 100) + "%";
+  $("vcProg").textContent = fmtT(vc.total) + " מתוך " + fmtT(vc.need);
+  $("vcMake").disabled = vc.total < vc.need;
+  $("vcTopic").textContent = VC_TOPICS[vc.idx % VC_TOPICS.length];
+}
+function vcReset() {
+  stopRec(true); vc.token = null; vc.total = 0; vc.idx = 0;
+  $("vcIntro").hidden = false; $("vcRec").hidden = true; $("vcConsent").checked = false; $("vcGo").disabled = true;
+  $("vcMsg0").textContent = ""; vcMsg(""); $("vcRecBtn").textContent = "התחל להקליט"; $("vcRecBtn").classList.remove("rec");
+  try { vc.wake && vc.wake.release(); } catch {} vc.wake = null;
+}
+function vcApi(path, opt) { return fetch(VIDEO_API + path, opt); }
+async function startRec() {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
+  const ac = new (window.AudioContext || window.webkitAudioContext)(); await ac.resume();
+  const src = ac.createMediaStreamSource(stream), proc = ac.createScriptProcessor(4096, 1, 1);
+  const bufs = []; let n = 0;
+  proc.onaudioprocess = (e) => {
+    const d = e.inputBuffer.getChannelData(0); bufs.push(new Float32Array(d)); n += d.length;
+    let sum = 0, c = 0; for (let i = 0; i < d.length; i += 8) { sum += d[i] * d[i]; c++; }
+    $("vcLvl").style.width = Math.min(100, Math.sqrt(sum / c) * 400) + "%";
+  };
+  const mute = ac.createGain(); mute.gain.value = 0; src.connect(proc); proc.connect(mute); mute.connect(ac.destination);
+  return {
+    secs: () => n / ac.sampleRate,
+    stop() {
+      try { proc.disconnect(); src.disconnect(); } catch {}
+      stream.getTracks().forEach((t) => t.stop()); const sr = ac.sampleRate; ac.close().catch(() => {});
+      const all = new Float32Array(n); let o = 0; for (const b of bufs) { all.set(b, o); o += b.length; }
+      return toWav(all, sr);
+    },
+  };
+}
+function toWav(f32, sr) {
+  const OUT = 24000, ratio = sr / OUT, len = Math.floor(f32.length / ratio), pcm = new Int16Array(len);
+  for (let i = 0; i < len; i++) {
+    const a = Math.floor(i * ratio), b = Math.max(a + 1, Math.floor((i + 1) * ratio)); let s = 0;
+    for (let k = a; k < b && k < f32.length; k++) s += f32[k];
+    const v = Math.max(-1, Math.min(1, s / (b - a))); pcm[i] = v < 0 ? v * 32768 : v * 32767;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, "RIFF"); dv.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); dv.setUint32(16, 16, true);
+  dv.setUint16(20, 1, true); dv.setUint16(22, 1, true); dv.setUint32(24, OUT, true); dv.setUint32(28, OUT * 2, true);
+  dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, pcm.length * 2, true);
+  new Int16Array(buf, 44).set(pcm);
+  return { blob: new Blob([buf], { type: "audio/wav" }), secs: pcm.length / OUT };
+}
+function stopRec(discard) {
+  clearInterval(vc.timer); vc.timer = null;
+  const r = vc.rec; vc.rec = null; if (!r) return null;
+  const out = r.stop(); return discard ? null : out;
+}
+async function vcToggle() {
+  const btn = $("vcRecBtn");
+  if (!vc.rec) {
+    vcMsg("");
+    try { vc.rec = await startRec(); } catch { vcMsg("צריך לאשר גישה למיקרופון."); return; }
+    btn.textContent = "סיום הקטע"; btn.classList.add("rec"); $("vcMake").disabled = true;
+    try { if (navigator.wakeLock && !vc.wake) vc.wake = await navigator.wakeLock.request("screen"); } catch {}
+    vc.timer = setInterval(() => {
+      const t = vc.rec ? vc.rec.secs() : 0; $("vcTime").textContent = fmtT(t);
+      if (t >= 60) vcToggle();
+    }, 200);
+    return;
+  }
+  const secs = vc.rec.secs();
+  if (secs < 20) { vcMsg("הקטע קצר מדי. דברו לפחות 20 שניות."); return; }
+  const out = stopRec(false); btn.classList.remove("rec"); btn.disabled = true; btn.textContent = "מעלה...";
+  $("vcLvl").style.width = "0"; $("vcTime").textContent = "0:00";
+  try {
+    const r = await vcApi(`/voice/sample?token=${vc.token}&n=${vc.idx}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: out.blob });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "upload");
+    vc.total = j.secs; vc.idx = j.count; vcProg();
+    vcMsg(vc.total >= vc.need ? "יש מספיק הקלטה. אפשר ללחוץ על 'צור את הקול שלי'." : "");
+  } catch (e) { vcMsg(VC_ERR[e.message] || "ההעלאה נכשלה. הקלטו את הקטע שוב."); }
+  btn.disabled = false; btn.textContent = "התחל להקליט"; vcProg();
+}
+$("vcAdd").onclick = () => { dlg.close(); vcReset(); vcDlg.showModal(); };
+$("vcConsent").onchange = () => { $("vcGo").disabled = !$("vcConsent").checked; };
+$("vcClose0").onclick = () => { vcReset(); vcDlg.close(); };
+$("vcCancel").onclick = () => { vcReset(); vcDlg.close(); };
+vcDlg.addEventListener("close", () => vcReset());
+$("vcGo").onclick = async () => {
+  $("vcGo").disabled = true; $("vcMsg0").textContent = "מתחבר...";
+  try {
+    const r = await vcApi("/voice/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ consent: true }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "start");
+    vc.token = j.token; vc.need = j.minSecs || 900; vc.total = 0; vc.idx = 0;
+    $("vcIntro").hidden = true; $("vcRec").hidden = false; vcProg();
+  } catch (e) { $("vcMsg0").textContent = VC_ERR[e.message] || "לא הצלחתי להתחבר לשרת. נסו שוב בעוד רגע."; $("vcGo").disabled = !$("vcConsent").checked; }
+};
+$("vcRecBtn").onclick = vcToggle;
+$("vcMake").onclick = async () => {
+  $("vcMake").disabled = true; vcMsg("יוצר את הקול... זה יכול לקחת כדקה.");
+  try {
+    const r = await vcApi("/voice/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: vc.token }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "create");
+    lsSet(MYV, { id: j.voice_id, secret: j.secret, exp: j.expiresAt });
+    settings.voice = "mine"; lsSet("aishay.settings", settings);
+    const keep = vc.token; vc.token = null; vcDlg.close(); setStatus("הקול שלך מוכן. התחילו שיחה קולית כדי לשמוע אותו.");
+  } catch (e) { vcMsg(VC_ERR[e.message] || "יצירת הקול נכשלה."); $("vcMake").disabled = vc.total < vc.need; }
+};
+$("vcDel").onclick = async () => {
+  const v = getMyVoice(); if (!v) return;
+  if (!confirm("למחוק את הקול שלך? אי אפשר לשחזר.")) return;
+  try { await vcApi("/voice/" + v.id, { method: "DELETE", headers: { "X-Voice-Secret": v.secret } }); } catch {}
+  lsSet(MYV, null); settings.voice = "default"; lsSet("aishay.settings", settings); refreshVoiceUi(); $("setVoice").value = "default";
+};
+fetch(VIDEO_API + "/healthz").then((r) => r.json()).then((j) => { if (j && j.voice) $("vcTtl").textContent = j.voice.ttlHours; }).catch(() => {});
 
 /* install as app */
 let installEv = null;
