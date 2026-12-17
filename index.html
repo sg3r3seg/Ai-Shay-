@@ -188,6 +188,12 @@
   <p class="hint">סקיל הוא מדריך שה-AI פועל לפיו כשהבקשה מתאימה לו. הדביקו הוראות, או ייבאו קובץ SKILL.md. סקילים מוסיפים הוראות והקשר ל-AI, הם לא מריצים קוד.</p>
   <div id="skillList"></div>
   <div class="field">
+    <label for="skIdea">יש לך רעיון לסקיל? כתוב אותו ו-Echo ייצור אותו</label>
+    <textarea id="skIdea" placeholder="למשל: סקיל שעוזר לי לכתוב כיתובים לריילס בעברית, קצרים ועם הוק חזק"></textarea>
+  </div>
+  <div class="actions"><button type="button" id="skMake" class="primary">Echo, צור לי סקיל</button></div>
+  <p class="hint">או הוסיפו סקיל בעצמכם:</p>
+  <div class="field">
     <label for="skName">שם הסקיל</label>
     <input id="skName" type="text" placeholder="למשל: כתיבת תסריטים לטיקטוק">
   </div>
@@ -469,7 +475,7 @@ async function ensure(wantVoice) {
       agentId: AGENT_ID,
       connectionType: wantVoice ? "webrtc" : "websocket",
       ...(wantVoice ? {} : { textOnly: true }),
-      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto, echo_video: echoVideo },
+      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto, echo_video: echoVideo, create_skill: createSkillTool },
       ...callbacks(wantVoice),
     });
     mode = wantVoice ? "voice" : "text";
@@ -560,6 +566,18 @@ function addSkill(name, desc, body) {
   if (!name || !body) { alert("צריך שם והוראות."); return false; }
   skills.push({ id: String(Date.now()), name, desc: desc || "", body, on: true });
   saveSkills(); renderSkills(); pushSkills(); return true;
+}
+$("skMake").onclick = () => {
+  const idea = $("skIdea").value.trim();
+  if (!idea) { $("skIdea").focus(); return; }
+  $("skIdea").value = ""; skDlg.close();
+  submitText("צור לי סקיל לפי הרעיון הבא, ושמור אותו עם הכלי create_skill. הרעיון: " + idea);
+};
+async function createSkillTool({ name, description, instructions } = {}) {
+  if (!String(name || "").trim() || !String(instructions || "").trim()) return "חסר שם או הוראות.";
+  skills.push({ id: String(Date.now()), name: String(name).trim(), desc: String(description || ""), body: String(instructions).trim(), on: true });
+  saveSkills(); renderSkills(); pushSkills();
+  return "הסקיל נשמר ברשימת הסקילים ופעיל.";
 }
 $("skAdd").onclick = () => { if (addSkill($("skName").value, "", $("skBody").value)) { $("skName").value = ""; $("skBody").value = ""; } };
 $("skImport").onclick = () => $("skFile").click();
