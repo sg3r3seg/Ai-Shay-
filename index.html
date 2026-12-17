@@ -538,17 +538,23 @@ async function echoPhoto({ prompt, orientation } = {}) {
 
 /* full-screen voice mode */
 const vo = $("vo");
-let voMuted = false, voSpkOff = false, voOpen = false;
+let voMuted = false, voSpkOff = false, voOpen = false, voConnected = false;
 function voState(st) { vo.classList.remove("listen", "speak", "think"); if (st) vo.classList.add(st); }
 function voCapShow() { $("voCap").style.display = settings.caps === "off" ? "none" : ""; }
 function applyVolume() { if (convo) { try { convo.setVolume({ volume: voSpkOff ? 0 : Number(settings.vol) / 100 }); } catch {} } }
 function openVo() {
-  voOpen = true; vo.classList.add("on"); voMuted = false; voSpkOff = false;
+  voOpen = true; voConnected = false; vo.classList.add("on"); voMuted = false; voSpkOff = false;
   $("voMic").classList.remove("muted"); $("voSpk").classList.remove("off");
   $("voCap").textContent = ""; $("voSub").textContent = "מתחבר..."; voState("think"); voCapShow();
 }
 function hideVo() { voOpen = false; vo.classList.remove("on"); }
 function closeVo() { hideVo(); voState(""); }
+function voFail(msg) {
+  if (!voOpen) return;
+  voState(""); $("voSub").textContent = msg || "לא הצלחתי להתחבר לשיחה קולית.";
+  $("voCap").textContent = "ייתכן שנגמרו הקרדיטים של שירות הקול (ElevenLabs). הצ'אט בכתב אמור להמשיך לעבוד.";
+  setTimeout(() => { if (!voConnected) closeVo(); }, 6000);
+}
 $("voMin").onclick = hideVo;
 $("voEnd").onclick = async () => { closeVo(); await endSession(); };
 $("voMic").onclick = () => {
@@ -603,10 +609,10 @@ function callbacks(isVoice) {
         mic.classList.add("on"); mic.setAttribute("aria-label", "סיום שיחה");
         const o = document.getElementById("orb"); if (o) o.classList.add("live");
         setStatus("מקשיב...");
-        applyVolume(); if (voOpen) voOnMode("listening");
+        voConnected = true; applyVolume(); if (voOpen) voOnMode("listening");
       }
     },
-    onDisconnect: () => { convo = null; mode = null; if (isVoice) closeVo(); mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
+    onDisconnect: () => { convo = null; mode = null; if (isVoice) { if (!voConnected && voOpen) voFail(); else closeVo(); } mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
     onMessage: (m) => { const r = m.source === "user" ? "user" : "ai"; addMessage(r, m.message); if (isVoice) voOnMsg(r, m.message); },
     onModeChange: ({ mode: md }) => { if (isVoice) { setStatus(md === "speaking" ? "מדבר..." : "מקשיב..."); if (voOpen) voOnMode(md); } },
     onError: () => { setStatus("אירעה שגיאה בחיבור. נסו שוב."); if (voOpen) $("voSub").textContent = "אירעה שגיאה בחיבור"; },
@@ -645,7 +651,7 @@ mic.addEventListener("click", async () => {
   catch { setStatus("צריך לאשר גישה למיקרופון בדפדפן כדי לדבר בקול."); busy = false; return; }
   if (settings.talk !== "inline") openVo();
   const ok = await ensure(true);
-  if (!ok) closeVo();
+  if (!ok) voFail();
   busy = false;
 });
 
