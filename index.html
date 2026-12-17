@@ -501,11 +501,11 @@ mic.addEventListener("click", async () => {
   busy = false;
 });
 
-async function submitText(v) {
+async function submitText(v, shown) {
   v = v.trim(); if (!v || busy) return;
   busy = true;
   if (!(await ensure(false))) { busy = false; return; }
-  addMessage("user", v);
+  addMessage("user", shown || v);
   lastTyped = v;
   convo.sendUserMessage(v);
   busy = false;
@@ -559,7 +559,7 @@ function renderSkills() {
   });
 }
 const skDlg = $("skillsDlg");
-$("openSkills").onclick = () => { renderSkills(); skDlg.showModal(); };
+$("openSkills").onclick = () => { closeMenu(); renderSkills(); skDlg.showModal(); };
 $("skClose").onclick = () => skDlg.close();
 function addSkill(name, desc, body) {
   name = (name || "").trim(); body = (body || "").trim();
@@ -571,7 +571,8 @@ $("skMake").onclick = () => {
   const idea = $("skIdea").value.trim();
   if (!idea) { $("skIdea").focus(); return; }
   $("skIdea").value = ""; skDlg.close();
-  submitText("צור לי סקיל לפי הרעיון הבא, ושמור אותו עם הכלי create_skill. הרעיון: " + idea);
+  closeMenu();
+  submitText("צור לי סקיל לפי הרעיון הבא, ושמור אותו עם הכלי create_skill. הרעיון: " + idea, "צור לי סקיל: " + idea);
 };
 async function createSkillTool({ name, description, instructions } = {}) {
   if (!String(name || "").trim() || !String(instructions || "").trim()) return "חסר שם או הוראות.";
@@ -675,7 +676,7 @@ function renderMcp() {
   });
 }
 const mcpDlg = $("mcpDlg");
-$("openMcp").onclick = () => { renderMcp(); $("mcpStatus").textContent = ""; mcpDlg.showModal(); };
+$("openMcp").onclick = () => { closeMenu(); renderMcp(); $("mcpStatus").textContent = ""; mcpDlg.showModal(); };
 $("mcpClose").onclick = () => mcpDlg.close();
 $("mcpAdd").onclick = async () => {
   const st = $("mcpStatus");
@@ -700,7 +701,7 @@ $("menu").onclick = () => document.body.classList.add("menu");
 $("scrim").onclick = closeMenu;
 $("new").onclick = newChat;
 const dlg = $("settings");
-$("openSettings").onclick = () => { $("setCity").value = settings.city; $("setSize").value = settings.size; dlg.showModal(); };
+$("openSettings").onclick = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; dlg.showModal(); };
 $("saveSettings").onclick = () => {
   settings = { city: $("setCity").value.trim(), size: $("setSize").value };
   lsSet("aishay.settings", settings); applySettings(); dlg.close();
