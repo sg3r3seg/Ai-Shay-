@@ -3,9 +3,9 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AI SHAY - העוזר האישי בקול של שי</title>
-<meta name="description" content="AI SHAY - עוזר קולי וצ'אט בעברית, בקול של שי.">
-<meta property="og:title" content="AI SHAY">
+<title>Echo - ההד של שי</title>
+<meta name="description" content="Echo - עוזר קולי וצ'אט בעברית, בקול של שי.">
+<meta property="og:title" content="Echo">
 <meta property="og:description" content="דברו עם הגרסה הדיגיטלית של שי, בקול ובצ'אט.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
@@ -96,7 +96,7 @@
 </head>
 <body>
 <aside id="side" aria-label="תפריט צד">
-  <div class="brand"><div class="logo" aria-hidden="true"></div><b>AI SHAY</b></div>
+  <div class="brand"><div class="logo" aria-hidden="true"></div><b>Echo</b></div>
   <button class="newchat" id="new">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6V5Z"/></svg>שיחה חדשה
   </button>
@@ -116,7 +116,7 @@
 <main>
   <div class="top">
     <button id="menu" aria-label="פתיחת תפריט"><svg viewBox="0 0 24 24"><path d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg></button>
-    <b>AI SHAY</b>
+    <b>Echo</b>
   </div>
   <div id="chat" aria-live="polite"></div>
   <div class="status" id="status"></div>
@@ -230,7 +230,7 @@ async function getWeather({ city } = {}) {
 /* rendering */
 function renderHero() {
   chatEl.innerHTML = `<div class="hero"><div class="orb" id="orb" aria-hidden="true"></div>
-    <h1>היי, אני AI שי</h1>
+    <h1>היי, אני Echo</h1>
     <p>לחצו על המיקרופון כדי לדבר איתי בקול, או כתבו הודעה. אפשר בעברית ובאנגלית.</p>
     <div class="sugs"></div></div>`;
   const box = chatEl.querySelector(".sugs");
@@ -303,7 +303,7 @@ async function delChat(id) {
 function primeContext() {
   const c = current();
   if (!c || !c.messages.length || !convo) return;
-  const recent = c.messages.slice(-8).map((m) => (m.role === "user" ? "משתמש: " : "AI SHAY: ") + m.text).join("\n");
+  const recent = c.messages.slice(-8).map((m) => (m.role === "user" ? "משתמש: " : "Echo: ") + m.text).join("\n");
   try { convo.sendContextualUpdate("זו המשך של שיחה קודמת. ההודעות האחרונות:\n" + recent); } catch {}
 }
 function callbacks(isVoice) {
