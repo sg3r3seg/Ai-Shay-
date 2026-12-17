@@ -141,6 +141,14 @@ async function proActive(code) {
   proCache.set(code, { ok, at: Date.now() });
   return ok;
 }
+function payMethods() {
+  const ok = (u) => /^https:\/\//.test(String(u || ""));
+  const m = [];
+  if (STRIPE && ok(PAY_URL)) m.push({ id: "card", label: "כרטיס אשראי, Apple Pay, Google Pay", url: PAY_URL, auto: true });
+  if (ok(process.env.PAYPAL_LINK)) m.push({ id: "paypal", label: "PayPal", url: process.env.PAYPAL_LINK, auto: false });
+  if (ok(process.env.BIT_LINK)) m.push({ id: "bit", label: "ביט", url: process.env.BIT_LINK, auto: false });
+  return m;
+}
 function page(res, html) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }); res.end(html); }
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function allowed(req) {
@@ -157,7 +165,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/" || url.pathname === "/healthz")
-      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, admin: { valid: ADMIN_CODES.length, entries: String(ADMIN_RAW || "").split(",").filter((x) => x.trim()).length }, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "" }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
+      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, admin: { valid: ADMIN_CODES.length, entries: String(ADMIN_RAW || "").split(",").filter((x) => x.trim()).length }, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "", methods: payMethods() }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
     if (!allowed(req)) return send(res, 403, { error: "forbidden" });
     if (!KEY) return send(res, 503, { error: "not_configured" });
 

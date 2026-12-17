@@ -340,6 +340,7 @@
 <dialog id="payDlg">
   <h2>Echo Plus</h2>
   <p class="hint" id="payMsg"></p>
+  <div id="payMethods" class="actions" style="flex-direction:column;align-items:stretch"></div>
   <div class="actions"><button type="button" class="primary" id="paySub">מנוי ב-5$ לחודש</button></div>
   <p class="hint">המנוי מתחדש כל חודש ואפשר לבטל בכל רגע. אחרי התשלום מקבלים קוד גישה, ומדביקים אותו כאן.</p>
   <div class="field">
@@ -793,13 +794,21 @@ function afterVoice(res) {
 const payDlg = $("payDlg");
 function showPay(msg) {
   $("payMsg").textContent = msg || "הגעת למגבלה של 30 דקות שיחה קולית ביום. המונה מתאפס מחר. אפשר להמשיך עכשיו עם מנוי של 5$ לחודש, בלי הגבלה יומית.";
-  $("payErr").textContent = ""; $("paySub").disabled = !planInfo.payUrl;
-  $("paySub").textContent = planInfo.payUrl ? "מנוי ב-5$ לחודש" : "התשלום יפתח בקרוב";
+  $("payErr").textContent = "";
+  const ms = (planInfo.methods || []), box = $("payMethods"); box.textContent = "";
+  ms.forEach((m) => {
+    const b = document.createElement("button"); b.type = "button"; b.className = "primary";
+    b.textContent = "תשלום ב" + m.label.replace(/^PayPal$/, "-PayPal");
+    b.onclick = () => window.open(m.url, "_blank", "noopener"); box.appendChild(b);
+    if (!m.auto) { const h = document.createElement("div"); h.className = "hint"; h.textContent = "אחרי תשלום ב" + m.id.replace("bit", "ביט").replace("paypal", "PayPal") + " קוד הגישה נשלח ידנית. שלחו אישור תשלום לשי."; box.appendChild(h); }
+  });
+  $("paySub").style.display = "none";
+  if (!ms.length) { const h = document.createElement("div"); h.className = "hint"; h.textContent = "התשלום יפתח בקרוב. אם יש לכם קוד גישה, הדביקו אותו למטה."; box.appendChild(h); }
   try { dlg.close(); } catch {}
   if (typeof hideVo === "function") hideVo();
   if (!payDlg.open) payDlg.showModal();
 }
-$("paySub").onclick = () => { if (planInfo.payUrl) window.open(planInfo.payUrl, "_blank", "noopener"); };
+
 $("payClose").onclick = () => payDlg.close();
 $("payOk").onclick = async () => {
   const code = $("payCode").value.trim(); if (!code) { $("payErr").textContent = "הדביקו את קוד הגישה."; return; }
