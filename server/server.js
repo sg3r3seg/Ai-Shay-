@@ -156,7 +156,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/" || url.pathname === "/healthz")
-      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "" }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
+      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, admin: { valid: ADMIN_CODES.length, entries: String(process.env.ADMIN_CODES || "").split(",").filter((x) => x.trim()).length }, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "" }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
     if (!allowed(req)) return send(res, 403, { error: "forbidden" });
     if (!KEY) return send(res, 503, { error: "not_configured" });
 
