@@ -572,12 +572,12 @@ const voOnMsg = (role, msg) => {
 };
 
 /* chats */
-async function endSession() {
+async function endSession(keepVo) {
   const c = convo; convo = null; mode = null;
   if (c) { try { await c.endSession(); } catch {} }
   mic.classList.remove("on");
   mic.setAttribute("aria-label", "התחלת שיחה קולית");
-  if (typeof closeVo === "function") closeVo();
+  if (!keepVo && typeof closeVo === "function") closeVo();
   const o = document.getElementById("orb"); if (o) o.classList.remove("live", "speaking");
   setStatus("");
 }
@@ -606,7 +606,7 @@ function callbacks(isVoice) {
         applyVolume(); if (voOpen) voOnMode("listening");
       }
     },
-    onDisconnect: () => { convo = null; mode = null; closeVo(); mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
+    onDisconnect: () => { convo = null; mode = null; if (isVoice) closeVo(); mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
     onMessage: (m) => { const r = m.source === "user" ? "user" : "ai"; addMessage(r, m.message); if (isVoice) voOnMsg(r, m.message); },
     onModeChange: ({ mode: md }) => { if (isVoice) { setStatus(md === "speaking" ? "מדבר..." : "מקשיב..."); if (voOpen) voOnMode(md); } },
     onError: () => { setStatus("אירעה שגיאה בחיבור. נסו שוב."); if (voOpen) $("voSub").textContent = "אירעה שגיאה בחיבור"; },
@@ -614,7 +614,7 @@ function callbacks(isVoice) {
 }
 async function ensure(wantVoice) {
   if (convo && ((wantVoice && mode === "voice") || (!wantVoice && mode))) return true;
-  await endSession();
+  await endSession(wantVoice);
   setStatus("מתחבר...");
   try {
     convo = await Conversation.startSession({
