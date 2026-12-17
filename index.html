@@ -200,6 +200,7 @@
     <div class="mid">
       <div id="voOrb" aria-hidden="true"></div>
       <div id="voTitle">בוא נדבר</div>
+      <div id="voLeft" class="hint" style="margin:0"></div>
       <div id="voSub" aria-live="polite"></div>
       <div id="voCap"></div>
     </div>
@@ -272,6 +273,11 @@
     <select id="setTalk"><option value="full">פותחת מסך שיחה מלא</option><option value="inline">נשארת בצ'אט</option></select>
   </div>
   <div class="field">
+    <label>התוכנית שלך</label>
+    <div id="planLine" class="hint">טוען...</div>
+  </div>
+  <div class="actions"><button type="button" id="planBtn">מנוי וקוד גישה</button></div>
+  <div class="field">
     <label for="setVoice">הקול של Echo</label>
     <select id="setVoice"><option value="default">ברירת מחדל (הקול של שי)</option><option value="mine">הקול שלי</option></select>
   </div>
@@ -306,6 +312,18 @@
   </div>
 </dialog>
 
+<dialog id="payDlg">
+  <h2>Echo Plus</h2>
+  <p class="hint" id="payMsg"></p>
+  <div class="actions"><button type="button" class="primary" id="paySub">מנוי ב-5$ לחודש</button></div>
+  <p class="hint">המנוי מתחדש כל חודש ואפשר לבטל בכל רגע. אחרי התשלום מקבלים קוד גישה, ומדביקים אותו כאן.</p>
+  <div class="field">
+    <label for="payCode">יש לך קוד גישה?</label>
+    <input id="payCode" type="text" dir="ltr" placeholder="ECHO-..." autocomplete="off">
+  </div>
+  <div id="payErr" class="hint"></div>
+  <div class="actions"><button type="button" id="payClose">סגירה</button><button type="button" class="primary" id="payOk">הפעלת הקוד</button></div>
+</dialog>
 <dialog id="vcDlg">
   <h2>הוסף את הקול שלך</h2>
   <div id="vcIntro">
@@ -616,6 +634,7 @@ const voOnMsg = (role, msg) => {
 async function endSession(keepVo) {
   const c = convo; convo = null; mode = null;
   if (c) { try { await c.endSession(); } catch {} }
+  const rr = reportEnd(); if (rr) afterVoice(rr);
   mic.classList.remove("on");
   mic.setAttribute("aria-label", "התחלת שיחה קולית");
   if (!keepVo && typeof closeVo === "function") closeVo();
@@ -647,19 +666,91 @@ function callbacks(isVoice) {
         voConnected = true; applyVolume(); if (voOpen) voOnMode("listening");
       }
     },
-    onDisconnect: () => { convo = null; mode = null; if (isVoice) { if (!voConnected && voOpen) voFail(); else closeVo(); } mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
+    onDisconnect: () => { convo = null; mode = null; if (isVoice) { const rr = reportEnd(); if (rr) afterVoice(rr); if (!voConnected && voOpen) voFail(); else closeVo(); } mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
     onMessage: (m) => { const r = m.source === "user" ? "user" : "ai"; addMessage(r, m.message); if (isVoice) voOnMsg(r, m.message); },
     onModeChange: ({ mode: md }) => { if (isVoice) { setStatus(md === "speaking" ? "מדבר..." : "מקשיב..."); if (voOpen) voOnMode(md); } },
     onError: () => { setStatus("אירעה שגיאה בחיבור. נסו שוב."); if (voOpen) $("voSub").textContent = "אירעה שגיאה בחיבור"; },
   };
 }
+/* plan: 30 free minutes a day, then a subscription with an access code */
+const PLAN_KEY = "aishay.pro", DEV_KEY = "aishay.device";
+function deviceId() {
+  let d = lsGet(DEV_KEY, null);
+  if (!d) { d = (crypto.randomUUID ? crypto.randomUUID() : Date.now() + "-" + Math.random().toString(16).slice(2)); lsSet(DEV_KEY, d); }
+  return d;
+}
+const proCode = () => String(lsGet(PLAN_KEY, "") || "");
+let planInfo = { payUrl: "", freeSecs: 1800 }, permit = null, permitStart = 0, limitTimer = null, leftTimer = null;
+fetch(VIDEO_API + "/healthz").then((r) => r.json()).then((j) => { if (j && j.plan) planInfo = j.plan; }).catch(() => {});
+async function getPermit(kind) {
+  const r = await fetch(VIDEO_API + "/session", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device: deviceId(), mode: kind, code: proCode() }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || "permit"); e.code = j.error || "permit"; throw e; }
+  return j;
+}
+function leftText() {
+  if (!permit) return "";
+  if (permit.pro) return "מנוי פעיל";
+  const el = Math.max(0, (Date.now() - permitStart) / 1000);
+  const left = Math.max(0, permit.remaining + permit.maxSecs - el);
+  return "נשארו " + Math.ceil(left / 60) + " דקות חינם היום";
+}
+function reportEnd() {
+  clearTimeout(limitTimer); clearInterval(leftTimer);
+  const p = permit; permit = null;
+  if (!p || !p.maxSecs) return null;
+  const secs = Math.round((Date.now() - permitStart) / 1000);
+  const body = JSON.stringify({ sid: p.sid, secs });
+  try { if (navigator.sendBeacon) navigator.sendBeacon(VIDEO_API + "/session/end", new Blob([body], { type: "text/plain" })); else fetch(VIDEO_API + "/session/end", { method: "POST", body, keepalive: true }); } catch {}
+  return { p, secs };
+}
+function afterVoice(res) {
+  if (res && !res.p.pro && res.p.remaining === 0 && res.secs >= res.p.maxSecs - 8) showPay();
+}
+const payDlg = $("payDlg");
+function showPay(msg) {
+  $("payMsg").textContent = msg || "הגעת למגבלה של 30 דקות שיחה קולית ביום. המונה מתאפס מחר. אפשר להמשיך עכשיו עם מנוי של 5$ לחודש, בלי הגבלה יומית.";
+  $("payErr").textContent = ""; $("paySub").disabled = !planInfo.payUrl;
+  $("paySub").textContent = planInfo.payUrl ? "מנוי ב-5$ לחודש" : "התשלום יפתח בקרוב";
+  try { dlg.close(); } catch {}
+  if (typeof hideVo === "function") hideVo();
+  if (!payDlg.open) payDlg.showModal();
+}
+$("paySub").onclick = () => { if (planInfo.payUrl) window.open(planInfo.payUrl, "_blank", "noopener"); };
+$("payClose").onclick = () => payDlg.close();
+$("payOk").onclick = async () => {
+  const code = $("payCode").value.trim(); if (!code) { $("payErr").textContent = "הדביקו את קוד הגישה."; return; }
+  $("payErr").textContent = "בודק...";
+  try {
+    const r = await fetch(VIDEO_API + "/pro/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.ok) { lsSet(PLAN_KEY, code); payDlg.close(); setStatus("המנוי הופעל. אפשר לדבר בלי הגבלה יומית."); }
+    else $("payErr").textContent = "הקוד לא תקין או שהמנוי לא פעיל.";
+  } catch { $("payErr").textContent = "לא הצלחתי להתחבר לשרת. נסו שוב."; }
+};
+$("planBtn").onclick = () => showPay(proCode() ? "יש לך קוד גישה שמור. אפשר להחליף אותו כאן." : "30 דקות שיחה קולית ביום בחינם. מנוי של 5$ לחודש מבטל את ההגבלה היומית.");
+async function refreshPlan() {
+  $("planLine").textContent = "טוען...";
+  try {
+    const j = await (await fetch(`${VIDEO_API}/usage?device=${encodeURIComponent(deviceId())}&code=${encodeURIComponent(proCode())}`)).json();
+    $("planLine").textContent = j.pro ? "מנוי פעיל, בלי הגבלה יומית." : "חינם: נותרו " + Math.floor(j.remainingSecs / 60) + " דקות מתוך " + Math.floor(j.limitSecs / 60) + " היום.";
+  } catch { $("planLine").textContent = "לא הצלחתי לטעון את המצב."; }
+}
+
 async function ensure(wantVoice) {
   if (convo && ((wantVoice && mode === "voice") || (!wantVoice && mode))) return true;
   await endSession(wantVoice);
   setStatus("מתחבר...");
+  let pm = null;
+  try { pm = await getPermit(wantVoice ? "voice" : "text"); }
+  catch (e) {
+    if (e.code === "limit") { setStatus(""); showPay(); return false; }
+    if (e.code === "rate_limit") { setStatus("יותר מדי בקשות. נסו שוב בעוד רגע."); return false; }
+  }
   try {
+    const src = pm && (pm.token || pm.signedUrl) ? (wantVoice ? { conversationToken: pm.token } : { signedUrl: pm.signedUrl }) : { agentId: AGENT_ID };
     convo = await Conversation.startSession({
-      agentId: AGENT_ID,
+      ...src,
       connectionType: wantVoice ? "webrtc" : "websocket",
       ...(wantVoice ? {} : { textOnly: true }),
       ...(wantVoice && settings.voice === "mine" && getMyVoice() ? { overrides: { tts: { voiceId: getMyVoice().id } } } : {}),
@@ -667,6 +758,12 @@ async function ensure(wantVoice) {
       ...callbacks(wantVoice),
     });
     mode = wantVoice ? "voice" : "text";
+    if (wantVoice && pm && pm.maxSecs) {
+      permit = pm; permitStart = Date.now();
+      const upd = () => { const t = leftText(); $("voLeft").textContent = t; };
+      upd(); leftTimer = setInterval(upd, 15000);
+      if (!pm.pro) limitTimer = setTimeout(async () => { const rr = reportEnd(); await endSession(); afterVoice(rr); }, pm.maxSecs * 1000);
+    }
     primeContext();
     await prepareMcp();
     pushContext();
@@ -674,6 +771,7 @@ async function ensure(wantVoice) {
     return true;
   } catch (e) {
     console.error(e); convo = null; mode = null;
+    if (pm && pm.maxSecs) { permit = pm; permitStart = Date.now(); reportEnd(); }
     setStatus("לא הצלחתי להתחבר. נסו שוב בעוד רגע.");
     return false;
   }
@@ -1012,7 +1110,7 @@ $("menu").onclick = () => document.body.classList.add("menu");
 $("scrim").onclick = closeMenu;
 $("new").onclick = newChat;
 const dlg = $("settings");
-const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; refreshVoiceUi(); $("setVoice").value = settings.voice; dlg.showModal(); };
+const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; refreshVoiceUi(); $("setVoice").value = settings.voice; refreshPlan(); dlg.showModal(); };
 $("openSettings").onclick = openSettingsDlg;
 $("voSet").onclick = openSettingsDlg;
 $("saveSettings").onclick = () => {

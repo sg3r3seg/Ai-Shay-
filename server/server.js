@@ -18,8 +18,22 @@ const TTL_HOURS = Number(process.env.VOICE_TTL_HOURS || 72);       // auto-delet
 const MAX_CHUNKS = 25, CHUNK_MIN = 15, CHUNK_MAX = 120;
 const MAX_MEM = Number(process.env.VOICE_MAX_MEM_MB || 120) * 1048576;
 const VOICE_PREFIX = "echo-user-";
+// daily free minutes + paid access codes
+const AGENT = process.env.AGENT_ID || "agent_8401ma1df0dzfj8t5np3jjppcd0p";
+const FREE_SECS = Number(process.env.FREE_SECS_PER_DAY || 1800);   // 30 minutes a day
+const BLOCK_SECS = Number(process.env.SESSION_BLOCK_SECS || 600);  // one voice session lasts up to 10 minutes
+const STRIPE = process.env.STRIPE_SECRET_KEY || "";
+const PAY_URL = process.env.STRIPE_PAYMENT_LINK || "";
+const PORTAL_URL = process.env.STRIPE_PORTAL_URL || "";
+const SECRET = process.env.ACCESS_SECRET || KEY;
+const PRO_SESSIONS_DAY = Number(process.env.PRO_SESSIONS_PER_DAY || 100);
 const ASPECT = { vertical: "9:16", horizontal: "16:9", square: "1:1" };
 
+const usage = new Map();             // "d:device" | "i:ip" -> { day, secs }
+const permits = new Map();           // sid -> { keys, reserved, at, done }
+const proCache = new Map();          // code -> { ok, at }
+const proDay = new Map();            // code -> { day, n }
+const textHits = new Map();          // ip -> timestamps
 const sessions = new Map();          // token -> { ip, at, chunks: Map(index -> {buf, secs}) }
 const cloneHits = new Map();         // ip -> [timestamps of successful clones]
 const startHits = new Map();         // ip -> [timestamps of start attempts]
@@ -87,8 +101,40 @@ async function cleanupVoices() {
     voiceCache.at = 0;
   } catch {}
   for (const [k, s] of sessions) if (Date.now() - s.at > 2 * 3600000) sessions.delete(k);
+  for (const [k, p] of permits) if (Date.now() - p.at > 3 * 3600000) permits.delete(k);
+  for (const [k, u] of usage) if (u.day !== today()) usage.delete(k);
 }
 setInterval(cleanupVoices, 3600000); setTimeout(cleanupVoices, 15000);
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Jerusalem" });
+function used(key) { const u = usage.get(key); return u && u.day === today() ? u.secs : 0; }
+function addUsed(key, d) { const t = today(), u = usage.get(key); const cur = u && u.day === t ? u.secs : 0; usage.set(key, { day: t, secs: Math.max(0, cur + d) }); }
+const goodDevice = (d) => typeof d === "string" && /^[A-Za-z0-9-]{8,64}$/.test(d);
+const codeSig = (sub) => crypto.createHmac("sha256", SECRET || "x").update("pro:" + sub).digest("hex").slice(0, 8).toUpperCase();
+const makeCode = (sub) => "ECHO-" + sub.replace(/^sub_/, "") + "-" + codeSig(sub);
+function parseCode(code) {
+  const m = String(code || "").trim().match(/^ECHO-([A-Za-z0-9]{8,60})-([A-F0-9]{8})$/i);
+  if (!m) return null;
+  const sub = "sub_" + m[1];
+  return m[2].toUpperCase() === codeSig(sub) ? sub : null;
+}
+async function stripeGet(path) {
+  const r = await fetch((process.env.STRIPE_BASE || "https://api.stripe.com") + "/v1" + path, { headers: { Authorization: "Bearer " + STRIPE } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error("stripe_" + r.status);
+  return j;
+}
+async function proActive(code) {
+  if (!STRIPE || !SECRET) return false;
+  const sub = parseCode(code); if (!sub) return false;
+  const c = proCache.get(code);
+  if (c && Date.now() - c.at < 600000) return c.ok;
+  let ok = false;
+  try { const j = await stripeGet("/subscriptions/" + sub); ok = j.status === "active" || j.status === "trialing"; } catch (e) { if (c) return c.ok; }
+  proCache.set(code, { ok, at: Date.now() });
+  return ok;
+}
+function page(res, html) { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" }); res.end(html); }
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 function allowed(req) {
   const o = req.headers.origin;
   return !o || ORIGINS.includes(o);
@@ -103,9 +149,81 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/" || url.pathname === "/healthz")
-      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
+      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "" }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
     if (!allowed(req)) return send(res, 403, { error: "forbidden" });
     if (!KEY) return send(res, 503, { error: "not_configured" });
+
+    if (req.method === "GET" && url.pathname === "/pro/success") {
+      const id = url.searchParams.get("session_id") || "";
+      if (!STRIPE || !SECRET || !/^cs_[A-Za-z0-9_]+$/.test(id)) return page(res, "<p dir=rtl>הדף לא זמין.</p>");
+      let code = "";
+      try {
+        const cs = await stripeGet("/checkout/sessions/" + id);
+        if ((cs.payment_status === "paid" || cs.payment_status === "no_payment_required") && cs.subscription) code = makeCode(typeof cs.subscription === "string" ? cs.subscription : cs.subscription.id);
+      } catch {}
+      if (!code) return page(res, '<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><body dir=rtl style="font-family:sans-serif;background:#0b0f1a;color:#eef2ff;padding:2rem;text-align:center"><h2>לא מצאתי תשלום</h2><p>אם שילמת ועדיין אין קוד, חכו דקה ורענו את הדף.</p>');
+      return page(res, `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Echo - קוד הגישה שלך</title>
+<body dir=rtl style="font-family:system-ui,sans-serif;background:#0b0f1a;color:#eef2ff;padding:2rem 1.2rem;text-align:center;line-height:1.6">
+<h1>התשלום התקבל, תודה!</h1><p>זה קוד הגישה שלך ל-Echo. שמרו אותו במקום בטוח, ואל תשתפו אותו.</p>
+<p style="font-size:1.4rem;background:#121829;border:1px solid #2792dc;border-radius:12px;padding:1rem;word-break:break-all;user-select:all" id=c>${esc(code)}</p>
+<button onclick="navigator.clipboard.writeText(document.getElementById('c').textContent).then(()=>this.textContent='הועתק')" style="font:inherit;padding:.7rem 1.4rem;border-radius:999px;border:0;background:#2792dc;color:#fff">העתקה</button>
+<p>עכשיו פתחו את Echo, היכנסו להגדרות, "מנוי וקוד גישה", והדביקו את הקוד.</p>
+<p><a style="color:#9ce6e6" href="https://ai-shay.onrender.com/">חזרה ל-Echo</a>${PORTAL_URL ? ' · <a style="color:#9ce6e6" href="' + esc(PORTAL_URL) + '">ניהול וביטול המנוי</a>' : ""}</p></body>`);
+    }
+    if (req.method === "POST" && url.pathname === "/pro/check") {
+      const { code } = await body(req);
+      return send(res, 200, { ok: await proActive(String(code || "").trim()) });
+    }
+    if (req.method === "GET" && url.pathname === "/usage") {
+      const dev = url.searchParams.get("device") || "", code = url.searchParams.get("code") || "";
+      if (code && await proActive(code.trim())) return send(res, 200, { pro: true });
+      const left = Math.max(0, FREE_SECS - (goodDevice(dev) ? used("d:" + dev) : 0));
+      return send(res, 200, { pro: false, limitSecs: FREE_SECS, remainingSecs: left });
+    }
+    if (req.method === "POST" && url.pathname === "/session") {
+      const b = await body(req), ip = ipOf(req), now = Date.now();
+      const mode = b.mode === "text" ? "text" : "voice";
+      if (!goodDevice(b.device)) return send(res, 400, { error: "bad_device" });
+      const code = String(b.code || "").trim();
+      const pro = code ? await proActive(code) : false;
+      const keys = [];
+      let reserved = 0, remaining = 0;
+      if (mode === "text") {
+        const h = (textHits.get(ip) || []).filter((t) => now - t < 3600000);
+        if (h.length >= 60) return send(res, 429, { error: "rate_limit" });
+        h.push(now); textHits.set(ip, h);
+      } else if (pro) {
+        const pd = proDay.get(code); const t = today(); const n = pd && pd.day === t ? pd.n : 0;
+        if (n >= PRO_SESSIONS_DAY) return send(res, 429, { error: "rate_limit" });
+        proDay.set(code, { day: t, n: n + 1 });
+        reserved = BLOCK_SECS;
+      } else {
+        const left = Math.min(FREE_SECS - used("d:" + b.device), FREE_SECS * 3 - used("i:" + ip));
+        if (left <= 0) return send(res, 402, { error: "limit", limitSecs: FREE_SECS });
+        reserved = Math.min(left, BLOCK_SECS); remaining = left - reserved;
+        keys.push("d:" + b.device, "i:" + ip);
+        for (const k of keys) addUsed(k, reserved);
+      }
+      const refund = () => { for (const k of keys) addUsed(k, -reserved); };
+      const path = mode === "voice" ? "/v1/convai/conversation/token" : "/v1/convai/conversation/get-signed-url";
+      let r, j;
+      try { r = await fetch(BASE + path + "?agent_id=" + AGENT, { headers: { "xi-api-key": KEY } }); j = await r.json().catch(() => ({})); }
+      catch { refund(); return send(res, 502, { error: "provider_error" }); }
+      if (!r.ok) { refund(); return send(res, 502, { error: r.status === 401 || r.status === 403 ? "key_permission" : "provider_error", status: r.status }); }
+      const sid = crypto.randomBytes(12).toString("hex");
+      if (mode === "voice") permits.set(sid, { keys, reserved, at: now, done: false });
+      return send(res, 200, { sid, token: j.token, signedUrl: j.signed_url, maxSecs: mode === "voice" ? reserved : 0, remaining, pro });
+    }
+    if (req.method === "POST" && url.pathname === "/session/end") {
+      const b = await body(req), p = permits.get(String(b.sid || ""));
+      if (p && !p.done) {
+        p.done = true;
+        const secs = Math.max(0, Math.min(Number(b.secs) || 0, p.reserved));
+        const back = Math.floor(p.reserved - secs);
+        if (back > 0) for (const k of p.keys) addUsed(k, -back);
+      }
+      return send(res, 200, { ok: true });
+    }
 
     if (url.pathname.startsWith("/voice")) {
       const ip = ipOf(req), now = Date.now();
