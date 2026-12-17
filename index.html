@@ -71,6 +71,18 @@
   .chip .box{display:flex;align-items:center;gap:.5rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.35rem .5rem;font-size:.85rem;max-width:100%}
   .chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}
   .chip .x{background:none;border:0;color:var(--text);font-size:1.1rem;width:auto;height:auto;border-radius:0}
+  #cam{position:fixed;inset:0;z-index:40;background:#000;display:none;flex-direction:column}
+  #cam.on{display:flex}
+  #cam video{flex:1;min-height:0;width:100%;object-fit:cover;background:#000}
+  #cam .top{position:absolute;inset-block-start:0;inset-inline:0;display:flex;justify-content:space-between;align-items:center;padding:calc(.8rem + env(safe-area-inset-top)) 1rem .8rem;background:linear-gradient(#000a,transparent)}
+  #cam .top b{font-size:.9rem}
+  #cam .top button{background:#0008;border:0;color:#fff;border-radius:999px;padding:.55rem .9rem;font:inherit}
+  #camCap{position:absolute;inset-inline:1rem;bottom:calc(5.6rem + env(safe-area-inset-bottom));background:#000b;border-radius:14px;padding:.7rem .9rem;font-size:.95rem;display:none;max-height:32dvh;overflow:auto}
+  #camCap.on{display:block}
+  #cam .ctl{display:flex;gap:.5rem;align-items:center;padding:.7rem 1rem calc(.8rem + env(safe-area-inset-bottom));background:#000d}
+  #cam .ctl input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:.75rem 1rem;font:inherit;min-width:0}
+  #cam .ctl button{border:0;border-radius:50%;width:48px;height:48px;flex:none;font-size:1.2rem;display:grid;place-items:center;background:var(--panel);color:var(--text)}
+  #cam .ctl #camShot{background:var(--accent2,#2b95e3);color:#fff}
   .status{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.3rem}
   .bar{display:flex;gap:.5rem;align-items:center;padding:.5rem 1rem calc(.75rem + env(safe-area-inset-bottom));max-width:780px;width:100%;margin-inline:auto}
   .bar input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:.8rem 1.1rem;font:inherit;min-width:0}
@@ -139,8 +151,19 @@
   </div>
   <div id="chat" aria-live="polite"></div>
   <div class="status" id="status"></div>
-  <div class="chip" id="chip"><div class="box"><img id="chipImg" alt="" hidden><span id="chipName"></span><button type="button" class="x" id="chipX" aria-label="הסרת קובץ">✕</button></div></div>
+  <div id="cam" role="dialog" aria-label="מצלמה חיה">
+  <video id="camVideo" autoplay playsinline muted></video>
+  <div class="top"><b>Echo רואה</b><span><button type="button" id="camFlip">החלפת מצלמה</button> <button type="button" id="camClose">סגירה ✕</button></span></div>
+  <div id="camCap"></div>
+  <div class="ctl">
+    <button type="button" id="camMic" aria-label="דיבור">🎤</button>
+    <input id="camQ" type="text" placeholder="שאלו על מה שרואים, למשל: איזה וואט זה?" autocomplete="off">
+    <button type="button" id="camShot" aria-label="צילום ושאלה">📸</button>
+  </div>
+</div>
+<div class="chip" id="chip"><div class="box"><img id="chipImg" alt="" hidden><span id="chipName"></span><button type="button" class="x" id="chipX" aria-label="הסרת קובץ">✕</button></div></div>
   <div class="attmenu" id="attMenu">
+    <button type="button" id="attLive">👁️ מצלמה חיה (Echo רואה)</button>
     <button type="button" id="attCam">📷 צילום</button>
     <button type="button" id="attPhoto">🖼️ תמונה מהגלריה</button>
     <button type="button" id="attFile">📎 קובץ (PDF, טקסט)</button>
@@ -351,6 +374,7 @@ function addMessage(role, message) {
   if (role === "user" && c.title === "שיחה חדשה") c.title = message.slice(0, 32);
   c.ts = Date.now();
   saveChats(); renderList(); bubble(role, message);
+  if (role === "ai" && typeof camOn !== "undefined" && camOn) camCaption(message);
 }
 
 function addImage(url, prompt) {
@@ -495,7 +519,7 @@ async function ensure(wantVoice) {
       agentId: AGENT_ID,
       connectionType: wantVoice ? "webrtc" : "websocket",
       ...(wantVoice ? {} : { textOnly: true }),
-      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto, echo_video: echoVideo, create_skill: createSkillTool },
+      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto, echo_video: echoVideo, create_skill: createSkillTool, look_through_camera: lookThroughCamera },
       ...callbacks(wantVoice),
     });
     mode = wantVoice ? "voice" : "text";
@@ -562,30 +586,84 @@ $("attCam").onclick = () => $("fCam").click();
 $("attPhoto").onclick = () => $("fPhoto").click();
 $("attFile").onclick = () => $("fFile").click();
 for (const id of ["fCam", "fPhoto", "fFile"]) $(id).onchange = (e) => { pick(e.target.files[0]); e.target.value = ""; };
-async function submitAttachment(v) {
-  const a = pending; if (!a || busy) return;
-  busy = true; setStatus("מעלה...");
-  try {
-    if (!(await ensure(false))) { busy = false; return; }
-    const fd = new FormData(); fd.append("file", a.blob, a.name);
-    const r = await fetch("https://api.elevenlabs.io/v1/convai/conversations/" + convo.getId() + "/files", { method: "POST", body: fd });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.file_id) throw new Error("upload " + r.status);
-    const msg = v || (a.image ? "מה יש בתמונה?" : "תסכם לי את הקובץ.");
+async function uploadAndSend(a, msg, show = true) {
+  if (!(await ensure(false))) return false;
+  const fd = new FormData(); fd.append("file", a.blob, a.name);
+  const r = await fetch("https://api.elevenlabs.io/v1/convai/conversations/" + convo.getId() + "/files", { method: "POST", body: fd });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.file_id) throw new Error("upload " + r.status);
+  if (show) {
     let c = current();
     if (!c) { c = { id: String(Date.now()), title: msg.slice(0, 40), ts: Date.now(), messages: [] }; chats.push(c); currentId = c.id; }
     if (!c.messages.length) chatEl.innerHTML = "";
     if (a.image) { c.messages.push({ role: "user", text: msg, image: a.thumb }); bubble("user", msg, a.thumb); }
-    else { c.messages.push({ role: "user", text: "📎 " + a.name + (v ? "\n" + v : "") }); bubble("user", "📎 " + a.name + (v ? "\n" + v : "")); }
+    else { c.messages.push({ role: "user", text: "📎 " + a.name + "\n" + msg }); bubble("user", "📎 " + a.name + "\n" + msg); }
     c.ts = Date.now(); saveChats(); renderList();
-    lastTyped = msg;
-    try { convo.sendMultimodalMessage({ text: msg, fileIds: [j.file_id], fileId: j.file_id }); }
-    catch { convo.sendMultimodalMessage({ text: msg, fileId: j.file_id }); }
-    clearPending(); setStatus("");
-  } catch (e) {
-    console.error(e); setStatus("לא הצלחתי לשלוח את הקובץ. נסו שוב.");
   }
+  lastTyped = msg;
+  try { convo.sendMultimodalMessage({ text: msg, fileIds: [j.file_id], fileId: j.file_id }); }
+  catch { convo.sendMultimodalMessage({ text: msg, fileId: j.file_id }); }
+  return true;
+}
+async function submitAttachment(v) {
+  const a = pending; if (!a || busy) return;
+  busy = true; setStatus("מעלה...");
+  try {
+    const msg = v || (a.image ? "מה יש בתמונה?" : "תסכם לי את הקובץ.");
+    if (await uploadAndSend(a, msg)) { clearPending(); setStatus(""); }
+  } catch (e) { console.error(e); setStatus("לא הצלחתי לשלוח את הקובץ. נסו שוב."); }
   busy = false;
+}
+
+/* live camera: Echo sees what you show */
+let camStream = null, camFacing = "environment", camOn = false;
+async function startCam() {
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: camFacing }, width: { ideal: 1280 } }, audio: false });
+  $("camVideo").srcObject = camStream;
+}
+async function openCam() {
+  try { await startCam(); } catch { setStatus("צריך לאשר גישה למצלמה בדפדפן."); return; }
+  camOn = true; $("cam").classList.add("on"); $("camCap").classList.remove("on");
+}
+function closeCam() {
+  camOn = false; $("cam").classList.remove("on");
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = null;
+}
+async function snapFrame() {
+  const v = $("camVideo");
+  if (!v.videoWidth) throw new Error("no frame");
+  const mk = (max, q) => {
+    const r = Math.min(1, max / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas"); c.width = Math.round(v.videoWidth * r); c.height = Math.round(v.videoHeight * r);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    return new Promise((res) => c.toBlob((b) => res({ blob: b, url: c.toDataURL("image/jpeg", q) }), "image/jpeg", q));
+  };
+  const [big, thumb] = await Promise.all([mk(1600, 0.88), mk(420, 0.7)]);
+  return { blob: big.blob, name: "camera.jpg", type: "image/jpeg", thumb: thumb.url, image: true };
+}
+function camCaption(t) { const c = $("camCap"); c.textContent = t; c.classList.add("on"); }
+$("attLive").onclick = openCam;
+$("camClose").onclick = closeCam;
+$("camFlip").onclick = async () => { camFacing = camFacing === "environment" ? "user" : "environment"; try { await startCam(); } catch {} };
+$("camMic").onclick = () => mic.click();
+async function camAsk() {
+  if (busy) return;
+  const q = $("camQ").value.trim() || "מה אתה רואה כאן?";
+  busy = true; camCaption("בודק...");
+  try { await uploadAndSend(await snapFrame(), q); $("camQ").value = ""; }
+  catch (e) { console.error(e); camCaption("לא הצלחתי לשלוח את התמונה. נסו שוב."); }
+  busy = false;
+}
+$("camShot").onclick = camAsk;
+$("camQ").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); camAsk(); } });
+async function lookThroughCamera({ question } = {}) {
+  if (!camOn) return "המצלמה סגורה. תבקש מהמשתמש ללחוץ על הפלוס ולבחור במצלמה החיה.";
+  try {
+    await uploadAndSend(await snapFrame(), "(תמונה עדכנית מהמצלמה של המשתמש. השאלה שלו: " + String(question || "מה רואים כאן?") + ")", false);
+    return "התמונה נשלחה אליך עכשיו. חכה להודעה עם התמונה ואז תענה לפי מה שרואים בה.";
+  } catch { return "לא הצלחתי לצלם עכשיו."; }
 }
 
 async function submitText(v, shown) {
