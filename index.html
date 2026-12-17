@@ -18,7 +18,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-  :root{color-scheme:dark;--bg:#0b0f1a;--side:#0e1424;--panel:#121829;--line:#222b44;--text:#eef2ff;--muted:#8d97b5;--accent:#2792dc;--accent2:#9ce6e6;--fs:16px}
+  :root{color-scheme:dark;--bg:#0b0f1a;--side:#0e1424;--panel:#121829;--line:#222b44;--text:#eef2ff;--muted:#8d97b5;--accent:#2792dc;--accent2:#9ce6e6;--deep:#14527f;--halo:#16254a;--vo1:#24456b;--vo2:#121a2c;--glow:#2792dc;--fs:16px}
+  html[data-theme=sunset]{--bg:#140c14;--side:#1a0f1b;--panel:#241524;--line:#3b2336;--text:#fff1ea;--muted:#b99aa6;--accent:#f0643e;--accent2:#ffc27a;--deep:#8a2a3a;--halo:#4a1d2e;--vo1:#6b2a3c;--vo2:#2a1420;--glow:#f0643e}
+  html[data-theme=emerald]{--bg:#07120f;--side:#0a1814;--panel:#0f211b;--line:#1c382f;--text:#e9fff6;--muted:#86b3a2;--accent:#1faa7a;--accent2:#9af0c8;--deep:#0d5a43;--halo:#0f3a2c;--vo1:#175a45;--vo2:#0c1d18;--glow:#1faa7a}
+  html[data-theme=violet]{--bg:#0d0a1c;--side:#120e26;--panel:#1a1436;--line:#2d2452;--text:#f3efff;--muted:#a198c9;--accent:#8b5cf6;--accent2:#d6c4ff;--deep:#4326a0;--halo:#2a1d5c;--vo1:#43308c;--vo2:#16102e;--glow:#8b5cf6}
+  html[data-theme=mono]{--bg:#0a0a0a;--side:#111;--panel:#181818;--line:#2a2a2a;--text:#f5f5f5;--muted:#9a9a9a;--accent:#e8e8e8;--accent2:#ffffff;--deep:#555;--halo:#242424;--vo1:#3a3a3a;--vo2:#141414;--glow:#cfcfcf}
+  html[data-theme=mono] .user .msg,html[data-theme=mono] #mic,html[data-theme=mono] .actions .primary{color:#111}
+  .msg{animation:rise .25s ease-out}
+  @keyframes rise{from{opacity:0;transform:translateY(6px)}}
+  @media (prefers-reduced-motion:reduce){.msg{animation:none}}
+  aside{backdrop-filter:blur(10px)}
+  .ai .msg{box-shadow:0 2px 14px #0003}
+  .user .msg{box-shadow:0 4px 18px color-mix(in srgb,var(--glow) 35%,transparent)}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%}
   body{font-family:Rubik,system-ui,sans-serif;font-size:var(--fs);background:var(--bg);color:var(--text);display:flex;height:100dvh;overflow:hidden}
@@ -27,7 +38,7 @@
 
   aside{width:280px;flex:none;background:var(--side);border-inline-end:1px solid var(--line);display:flex;flex-direction:column;padding:.75rem;gap:.5rem;transition:transform .25s}
   .brand{display:flex;align-items:center;gap:.6rem;padding:.4rem .5rem}
-  .logo{width:32px;height:32px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent));box-shadow:0 0 18px #2792dc66}
+  .logo{width:32px;height:32px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent));box-shadow:0 0 18px color-mix(in srgb,var(--glow) 40%,transparent)}
   .brand b{font-size:1.05rem}
   .newchat{display:flex;align-items:center;gap:.6rem;width:100%;background:transparent;border:1px solid var(--line);border-radius:12px;padding:.65rem .8rem;text-align:start}
   .newchat:hover,.item:hover,.foot button:hover{background:var(--panel)}
@@ -42,15 +53,15 @@
   .foot{border-top:1px solid var(--line);padding-top:.5rem}
   .foot button{display:flex;align-items:center;gap:.6rem;width:100%;background:none;border:0;border-radius:10px;padding:.65rem .7rem;text-align:start}
 
-  main{flex:1;display:flex;flex-direction:column;min-width:0;background:radial-gradient(1000px 500px at 50% -10%,#16254a 0%,var(--bg) 60%)}
+  main{flex:1;display:flex;flex-direction:column;min-width:0;background:radial-gradient(1000px 500px at 50% -10%,var(--halo) 0%,var(--bg) 60%)}
   .top{display:none;align-items:center;gap:.6rem;padding:.7rem 1rem;border-bottom:1px solid var(--line)}
   .top button{background:none;border:0;padding:.3rem}
   #chat{flex:1;overflow-y:auto;padding:1rem 1.25rem;display:flex;flex-direction:column;gap:.85rem;max-width:780px;width:100%;margin-inline:auto}
   .hero{margin:auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1rem}
-  .orb{width:112px;height:112px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,#14527f);box-shadow:0 0 70px #2792dc88}
+  .orb{width:112px;height:112px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,var(--deep));box-shadow:0 0 70px color-mix(in srgb,var(--glow) 53%,transparent)}
   .orb.live{animation:pulse 1.6s ease-in-out infinite}
   .orb.speaking{animation:pulse .7s ease-in-out infinite}
-  @keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 110px #2792dccc}}
+  @keyframes pulse{50%{transform:scale(1.08);box-shadow:0 0 110px color-mix(in srgb,var(--glow) 80%,transparent)}}
   @media (prefers-reduced-motion:reduce){.orb.live,.orb.speaking{animation:none}}
   h1{margin:0;font-size:clamp(1.6rem,5vw,2.3rem)}
   .hero p{margin:0;color:var(--muted);line-height:1.6;max-width:30rem}
@@ -79,14 +90,14 @@
   .chip .box{display:flex;align-items:center;gap:.5rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.35rem .5rem;font-size:.85rem;max-width:100%}
   .chip img{width:44px;height:44px;object-fit:cover;border-radius:8px}
   .chip .x{background:none;border:0;color:var(--text);font-size:1.1rem;width:auto;height:auto;border-radius:0}
-  #vo{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;background:radial-gradient(120% 70% at 50% 108%,#24456b 0%,#121a2c 45%,#0b0f1a 75%);padding:env(safe-area-inset-top) 1rem env(safe-area-inset-bottom)}
+  #vo{position:fixed;inset:0;z-index:30;display:none;flex-direction:column;align-items:center;background:radial-gradient(120% 70% at 50% 108%,var(--vo1) 0%,var(--vo2) 45%,var(--bg) 75%);padding:env(safe-area-inset-top) 1rem env(safe-area-inset-bottom)}
   #vo.on{display:flex}
   #vo .vtop{width:100%;display:flex;justify-content:space-between;padding:.9rem 0}
   #vo .rb{width:48px;height:48px;border-radius:50%;border:0;background:#ffffff1c;color:var(--text);display:grid;place-items:center;cursor:pointer;flex:none}
   #vo .rb svg{width:22px;height:22px;fill:currentColor}
   #vo .rb:active{transform:scale(.94)}
   #vo .mid{flex:1;min-height:0;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.1rem;text-align:center}
-  #voOrb{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,#14527f);box-shadow:0 0 80px #2792dc99;transition:transform .3s}
+  #voOrb{width:132px;height:132px;border-radius:50%;background:radial-gradient(circle at 30% 30%,var(--accent2),var(--accent) 60%,var(--deep));box-shadow:0 0 80px color-mix(in srgb,var(--glow) 60%,transparent);transition:transform .3s}
   #vo.listen #voOrb{animation:pulse 2.2s ease-in-out infinite}
   #vo.speak #voOrb{animation:pulse .65s ease-in-out infinite}
   #vo.think #voOrb{animation:pulse 1.1s ease-in-out infinite;opacity:.8}
@@ -281,6 +292,10 @@
   </div>
   <div class="actions"><button type="button" id="planBtn">מנוי וקוד גישה</button></div>
   <div class="field">
+    <label for="setTheme">עיצוב</label>
+    <select id="setTheme"><option value="aurora">אורורה (כחול)</option><option value="sunset">שקיעה</option><option value="emerald">אמרלד</option><option value="violet">סגול לילה</option><option value="mono">שחור־לבן</option></select>
+  </div>
+  <div class="field">
     <label for="setVoice">הקול של Echo</label>
     <select id="setVoice"><option value="default">ברירת מחדל (הקול של שי)</option><option value="mine">הקול שלי</option></select>
   </div>
@@ -397,10 +412,16 @@ const mic = $("mic"), text = $("text"), send = $("send"), form = $("form");
 const lsGet = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 let chats = lsGet("aishay.chats", []);
-let settings = Object.assign({ city: "", size: "16", caps: "on", vol: "100", talk: "full", voice: "default" }, lsGet("aishay.settings", {}));
+let settings = Object.assign({ city: "", size: "16", caps: "on", vol: "100", talk: "full", voice: "default", theme: "aurora" }, lsGet("aishay.settings", {}));
 let currentId = null, convo = null, mode = null, busy = false, lastTyped = "";
 
-const applySettings = () => document.documentElement.style.setProperty("--fs", settings.size + "px");
+const THEME_BG = { aurora: "#0b0f1a", sunset: "#140c14", emerald: "#07120f", violet: "#0d0a1c", mono: "#0a0a0a" };
+const applySettings = () => {
+  document.documentElement.style.setProperty("--fs", settings.size + "px");
+  const t = THEME_BG[settings.theme] ? settings.theme : "aurora";
+  document.documentElement.dataset.theme = t;
+  const m = document.querySelector('meta[name="theme-color"]'); if (m) m.content = THEME_BG[t];
+};
 applySettings();
 const setStatus = (t) => (statusEl.textContent = t || "");
 const current = () => chats.find((c) => c.id === currentId);
@@ -1167,11 +1188,12 @@ $("menu").onclick = () => document.body.classList.add("menu");
 $("scrim").onclick = closeMenu;
 $("new").onclick = newChat;
 const dlg = $("settings");
-const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; refreshVoiceUi(); $("setVoice").value = settings.voice; refreshPlan(); dlg.showModal(); };
+const openSettingsDlg = () => { closeMenu(); $("setCity").value = settings.city; $("setSize").value = settings.size; $("setCaps").value = settings.caps; $("setVol").value = settings.vol; $("setTalk").value = settings.talk; $("setTheme").value = settings.theme || "aurora"; refreshVoiceUi(); $("setVoice").value = settings.voice; refreshPlan(); dlg.showModal(); };
 $("openSettings").onclick = openSettingsDlg;
 $("voSet").onclick = openSettingsDlg;
+$("setTheme").onchange = () => { settings.theme = $("setTheme").value; lsSet("aishay.settings", settings); applySettings(); };
 $("saveSettings").onclick = () => {
-  settings = { city: $("setCity").value.trim(), size: $("setSize").value, caps: $("setCaps").value, vol: $("setVol").value, talk: $("setTalk").value, voice: ($("setVoice").value === "mine" && getMyVoice()) ? "mine" : "default" };
+  settings = { city: $("setCity").value.trim(), size: $("setSize").value, caps: $("setCaps").value, vol: $("setVol").value, talk: $("setTalk").value, theme: $("setTheme").value, voice: ($("setVoice").value === "mine" && getMyVoice()) ? "mine" : "default" };
   lsSet("aishay.settings", settings); applySettings(); applyVolume(); voCapShow(); dlg.close();
 };
 $("clearAll").onclick = async () => {
