@@ -124,7 +124,8 @@ async function stripeGet(path) {
   if (!r.ok) throw new Error("stripe_" + r.status);
   return j;
 }
-const ADMIN_CODES = String(process.env.ADMIN_CODES || "").split(",").map((x) => x.trim()).filter((x) => x.length >= 16);
+const ADMIN_RAW = (() => { const k = Object.keys(process.env).find((x) => x.toUpperCase() === "ADMIN_CODES"); return k ? process.env[k] : ""; })();
+const ADMIN_CODES = String(ADMIN_RAW || "").split(",").map((x) => x.trim()).filter((x) => x.length >= 16);
 function isAdmin(code) {
   const c = Buffer.from(String(code || "").trim());
   return ADMIN_CODES.some((a) => { const b = Buffer.from(a); return b.length === c.length && crypto.timingSafeEqual(b, c); });
@@ -156,7 +157,7 @@ http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     if (url.pathname === "/" || url.pathname === "/healthz")
-      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, admin: { valid: ADMIN_CODES.length, entries: String(process.env.ADMIN_CODES || "").split(",").filter((x) => x.trim()).length }, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "" }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
+      return send(res, 200, { ok: true, configured: !!KEY, model: MODEL, admin: { valid: ADMIN_CODES.length, entries: String(ADMIN_RAW || "").split(",").filter((x) => x.trim()).length }, plan: { freeSecs: FREE_SECS, blockSecs: BLOCK_SECS, payUrl: STRIPE && PAY_URL ? PAY_URL : "" }, voice: { minSecs: MIN_SECS, maxVoices: MAX_VOICES, ttlHours: TTL_HOURS } });
     if (!allowed(req)) return send(res, 403, { error: "forbidden" });
     if (!KEY) return send(res, 503, { error: "not_configured" });
 
