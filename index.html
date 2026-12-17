@@ -601,16 +601,55 @@ function openVo() {
   $("voCap").textContent = ""; $("voSub").textContent = "מתחבר..."; voState("think"); voCapShow();
 }
 function hideVo() { voOpen = false; vo.classList.remove("on"); }
-function closeVo() { hideVo(); voState(""); }
+function closeVo() { if (typeof bvStop === "function") bvStop(); hideVo(); voState(""); }
 function voFail(msg) {
   if (!voOpen) return;
   voState(""); $("voSub").textContent = msg || "לא הצלחתי להתחבר לשיחה קולית.";
   $("voCap").textContent = "ייתכן שנגמרו הקרדיטים של שירות הקול (ElevenLabs). הצ'אט בכתב אמור להמשיך לעבוד.";
   setTimeout(() => { if (!voConnected) closeVo(); }, 6000);
 }
+/* fallback when ElevenLabs voice is unavailable: browser speech-to-text + text chat + browser speech out */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let permitDenied = false, bvOn = false, bvRec = null, bvBusy = false, bvMuted = false;
+function bvListen() {
+  if (!bvOn || bvBusy || bvMuted) return;
+  let got = false;
+  try {
+    bvRec = new SR(); bvRec.lang = "he-IL"; bvRec.interimResults = false; bvRec.maxAlternatives = 1;
+    bvRec.onresult = async (e) => {
+      const t = (e.results[0] && e.results[0][0] && e.results[0][0].transcript || "").trim();
+      if (!t) return; got = true; bvBusy = true;
+      voState("think"); $("voSub").textContent = "חושב..."; voOnMsg("user", t);
+      await submitText(t);
+      if (!convo) { bvOn = false; voState(""); $("voSub").textContent = "גם הצ'אט לא זמין כרגע. כנראה נגמרו הקרדיטים."; setTimeout(closeVo, 5000); }
+    };
+    bvRec.onend = () => { if (bvOn && !bvBusy && !bvMuted) setTimeout(bvListen, got ? 600 : 250); };
+    bvRec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") { bvOn = false; $("voSub").textContent = "אין הרשאה לזיהוי דיבור בדפדפן"; } };
+    bvRec.start(); voState("listen"); $("voSub").textContent = "מקשיב...";
+  } catch { setTimeout(bvListen, 800); }
+}
+function bvSpeak(t) {
+  try { speechSynthesis.cancel(); } catch {}
+  const done = () => { bvBusy = false; if (bvOn) bvListen(); };
+  if (!window.speechSynthesis) return done();
+  const u = new SpeechSynthesisUtterance(t); u.lang = "he-IL"; u.volume = Number(settings.vol || 100) / 100;
+  const v = (speechSynthesis.getVoices() || []).find((x) => /he/i.test(x.lang)); if (v) u.voice = v;
+  u.onend = done; u.onerror = done;
+  voState("speak"); $("voSub").textContent = "מדבר...";
+  speechSynthesis.speak(u);
+}
+function bvStart() {
+  if (!SR) return false;
+  bvOn = true; bvBusy = false; bvMuted = false; voConnected = true;
+  $("voTitle").textContent = "מצב קול של הדפדפן";
+  $("voCap").textContent = "שירות הקול של Echo לא זמין כרגע, אז הקול כאן מגיע מהדפדפן.";
+  bvListen(); return true;
+}
+function bvStop() { bvOn = false; bvBusy = false; try { bvRec && bvRec.abort(); } catch {} try { window.speechSynthesis && speechSynthesis.cancel(); } catch {} const t = $("voTitle"); if (t) t.textContent = "בוא נדבר"; }
 $("voMin").onclick = hideVo;
-$("voEnd").onclick = async () => { closeVo(); await endSession(); };
+$("voEnd").onclick = async () => { bvStop(); closeVo(); await endSession(); };
 $("voMic").onclick = () => {
+  if (bvOn) { bvMuted = !bvMuted; $("voMic").classList.toggle("muted", bvMuted); $("voSub").textContent = bvMuted ? "המיקרופון מושתק" : "מקשיב..."; if (bvMuted) { try { bvRec && bvRec.abort(); } catch {} } else bvListen(); return; }
   if (!convo) return; voMuted = !voMuted;
   try { convo.setMicMuted(voMuted); } catch {}
   $("voMic").classList.toggle("muted", voMuted);
@@ -637,7 +676,7 @@ async function endSession(keepVo) {
   const rr = reportEnd(); if (rr) afterVoice(rr);
   mic.classList.remove("on");
   mic.setAttribute("aria-label", "התחלת שיחה קולית");
-  if (!keepVo && typeof closeVo === "function") closeVo();
+  if (!keepVo && !bvOn && typeof closeVo === "function") closeVo();
   const o = document.getElementById("orb"); if (o) o.classList.remove("live", "speaking");
   setStatus("");
 }
@@ -667,7 +706,7 @@ function callbacks(isVoice) {
       }
     },
     onDisconnect: () => { convo = null; mode = null; if (isVoice) { const rr = reportEnd(); if (rr) afterVoice(rr); if (!voConnected && voOpen) voFail(); else closeVo(); } mic.classList.remove("on"); mic.setAttribute("aria-label", "התחלת שיחה קולית"); setStatus(""); },
-    onMessage: (m) => { const r = m.source === "user" ? "user" : "ai"; addMessage(r, m.message); if (isVoice) voOnMsg(r, m.message); },
+    onMessage: (m) => { const r = m.source === "user" ? "user" : "ai"; addMessage(r, m.message); if (isVoice) voOnMsg(r, m.message); else if (bvOn && r === "ai") { voOnMsg("ai", m.message); bvSpeak(m.message); } },
     onModeChange: ({ mode: md }) => { if (isVoice) { setStatus(md === "speaking" ? "מדבר..." : "מקשיב..."); if (voOpen) voOnMode(md); } },
     onError: () => { setStatus("אירעה שגיאה בחיבור. נסו שוב."); if (voOpen) $("voSub").textContent = "אירעה שגיאה בחיבור"; },
   };
@@ -744,8 +783,8 @@ async function ensure(wantVoice) {
   let pm = null;
   try { pm = await getPermit(wantVoice ? "voice" : "text"); }
   catch (e) {
-    if (e.code === "limit") { setStatus(""); showPay(); return false; }
-    if (e.code === "rate_limit") { setStatus("יותר מדי בקשות. נסו שוב בעוד רגע."); return false; }
+    if (e.code === "limit") { permitDenied = true; setStatus(""); showPay(); return false; }
+    if (e.code === "rate_limit") { permitDenied = true; setStatus("יותר מדי בקשות. נסו שוב בעוד רגע."); return false; }
   }
   try {
     const src = pm && (pm.token || pm.signedUrl) ? (wantVoice ? { conversationToken: pm.token } : { signedUrl: pm.signedUrl }) : { agentId: AGENT_ID };
@@ -779,13 +818,15 @@ async function ensure(wantVoice) {
 
 mic.addEventListener("click", async () => {
   if (busy) return;
+  if (bvOn) { closeVo(); return endSession(); }
   if (convo && mode === "voice") return endSession();
-  busy = true;
+  busy = true; permitDenied = false;
   try { await navigator.mediaDevices.getUserMedia({ audio: true }); }
   catch { setStatus("צריך לאשר גישה למיקרופון בדפדפן כדי לדבר בקול."); busy = false; return; }
   if (settings.talk !== "inline") openVo();
   const ok = await ensure(true);
-  if (!ok) voFail();
+  if (!ok && !permitDenied && !bvStart()) voFail();
+  else if (!ok && permitDenied) closeVo();
   busy = false;
 });
 
