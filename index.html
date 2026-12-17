@@ -59,6 +59,8 @@
   .msg.img .tag{font-size:.75rem;color:var(--accent2);margin:0 .25rem .35rem}
   .msg.img img{display:block;max-width:100%;max-height:420px;border-radius:12px;background:var(--bg)}
   .msg.img a{display:inline-block;margin:.45rem .25rem 0;color:var(--accent2);font-size:.85rem}
+  .msg.img video{display:block;max-width:100%;max-height:460px;border-radius:12px;background:#000}
+  .msg.pending{color:var(--muted,#9aa3b8);font-size:.9rem}
   .status{text-align:center;color:var(--muted);font-size:.85rem;min-height:1.3rem}
   .bar{display:flex;gap:.5rem;align-items:center;padding:.5rem 1rem calc(.75rem + env(safe-area-inset-bottom));max-width:780px;width:100%;margin-inline:auto}
   .bar input{flex:1;background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;padding:.8rem 1.1rem;font:inherit;min-width:0}
@@ -264,18 +266,24 @@ function renderHero() {
     <p>לחצו על המיקרופון כדי לדבר איתי בקול, או כתבו הודעה. אפשר בעברית ובאנגלית.</p>
     <div class="sugs"></div></div>`;
   const box = chatEl.querySelector(".sugs");
-  ["מה מזג האוויר בתל אביב?", "צור לי תמונה של חתול אסטרונאוט", "תן לי רעיון לסרטון", "עזור לי לכתוב תסריט", "הסבר לי משהו בקצרה"].forEach((s) => {
+  ["מה מזג האוויר בתל אביב?", "צור לי תמונה של חתול אסטרונאוט", "צור לי סרטון של כלב רץ בגשם", "עזור לי לכתוב תסריט", "הסבר לי משהו בקצרה"].forEach((s) => {
     const b = document.createElement("button");
     b.type = "button"; b.textContent = s; b.onclick = () => submitText(s);
     box.appendChild(b);
   });
 }
-function bubble(role, message, image) {
+function bubble(role, message, image, video) {
   const r = document.createElement("div");
   r.className = "row " + role;
   const m = document.createElement("div");
   m.className = "msg";
-  if (image) {
+  if (video) {
+    m.classList.add("img");
+    const tag = document.createElement("div"); tag.className = "tag"; tag.textContent = "EchoVideo";
+    const v = document.createElement("video"); v.controls = true; v.playsInline = true; v.preload = "metadata"; v.src = VIDEO_API + "/video/" + video + "/file";
+    const a = document.createElement("a"); a.href = v.src; a.target = "_blank"; a.rel = "noopener"; a.textContent = "פתיחה ושמירה";
+    m.append(tag, v, a);
+  } else if (image) {
     m.classList.add("img");
     const tag = document.createElement("div"); tag.className = "tag"; tag.textContent = "EchoPhoto";
     const im = document.createElement("img"); im.src = image; im.alt = message || "תמונה שנוצרה"; im.loading = "lazy";
@@ -289,7 +297,7 @@ function renderChat() {
   const c = current();
   if (!c || !c.messages.length) return renderHero();
   chatEl.innerHTML = "";
-  c.messages.forEach((m) => bubble(m.role, m.text, m.image));
+  c.messages.forEach((m) => bubble(m.role, m.text, m.image, m.video));
 }
 function renderList() {
   listEl.innerHTML = "";
@@ -329,6 +337,65 @@ function addImage(url, prompt) {
   c.messages.push({ role: "ai", text: prompt, image: url });
   c.ts = Date.now();
   saveChats(); renderList(); bubble("ai", prompt, url);
+}
+const VIDEO_API = "https://echovideo.onrender.com";
+try { fetch(VIDEO_API + "/healthz").catch(() => {}); } catch {}
+function addVideo(id, prompt) {
+  let c = current();
+  if (!c) {
+    c = { id: String(Date.now()), title: "סרטון חדש", ts: Date.now(), messages: [] };
+    chats.push(c); currentId = c.id;
+  }
+  if (!c.messages.length) chatEl.innerHTML = "";
+  c.messages.push({ role: "ai", text: prompt, video: id });
+  c.ts = Date.now();
+  saveChats(); renderList(); bubble("ai", prompt, null, id);
+}
+/* EchoVideo: backend on Render holds the key */
+async function echoVideo({ prompt, orientation } = {}) {
+  const p = String(prompt || "").trim();
+  if (!p) return "חסר תיאור לסרטון.";
+  let id;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 50000);
+    const r = await fetch(VIDEO_API + "/video", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: p, orientation: orientation || "vertical" }), signal: ctl.signal,
+    });
+    clearTimeout(t);
+    const j = await r.json().catch(() => ({}));
+    if (r.status === 503) return "EchoVideo עדיין לא מוגדר: חסר מפתח בשרת. תגיד לשי להשלים את ההגדרה.";
+    if (r.status === 429) return j.error === "daily_limit" ? "הגענו למכסת הסרטונים היומית. אפשר לנסות מחר." : "יצרת הרבה סרטונים בשעה האחרונה. אפשר לנסות שוב מאוחר יותר.";
+    if (!r.ok || !j.id) return "יצירת הסרטון נכשלה כרגע.";
+    id = j.id;
+  } catch {
+    return "השרת של EchoVideo מתעורר. אפשר לנסות שוב בעוד דקה.";
+  }
+  const row = document.createElement("div"); row.className = "row ai";
+  const pm = document.createElement("div"); pm.className = "msg pending"; pm.textContent = "EchoVideo יוצר סרטון... זה לוקח 1 עד 3 דקות";
+  row.appendChild(pm); chatEl.appendChild(row); chatEl.scrollTop = chatEl.scrollHeight;
+  (async () => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < 8 * 60000) {
+      await new Promise((ok) => setTimeout(ok, 10000));
+      try {
+        const r = await fetch(VIDEO_API + "/video/" + id);
+        const j = await r.json();
+        if (j.status === "completed") {
+          row.remove(); addVideo(id, p);
+          try { convo && convo.sendContextualUpdate("EchoVideo סיים והסרטון הוצג למשתמש בצ'אט."); } catch {}
+          return;
+        }
+        if (j.status === "failed") {
+          pm.textContent = j.failure_reason === "moderated" ? "הסרטון נחסם על ידי מסנן התוכן. אפשר לנסות תיאור אחר." : "יצירת הסרטון נכשלה.";
+          return;
+        }
+      } catch {}
+    }
+    pm.textContent = "הסרטון לוקח יותר מדי זמן. אפשר לנסות שוב.";
+  })();
+  return "היצירה התחילה. הסרטון יופיע בצ'אט בעוד 1 עד 3 דקות.";
 }
 /* EchoPhoto: free keyless image service */
 async function echoPhoto({ prompt, orientation } = {}) {
@@ -402,7 +469,7 @@ async function ensure(wantVoice) {
       agentId: AGENT_ID,
       connectionType: wantVoice ? "webrtc" : "websocket",
       ...(wantVoice ? {} : { textOnly: true }),
-      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto },
+      clientTools: { get_weather: getWeather, call_mcp_tool: callMcpTool, echo_photo: echoPhoto, echo_video: echoVideo },
       ...callbacks(wantVoice),
     });
     mode = wantVoice ? "voice" : "text";
